@@ -46,7 +46,12 @@ impl TextureLayersApi {
         unsafe extern "C" fn laid(_: usize, _: u32, _: u32) -> u64 {
             0
         }
-        Self { ctx, set, clear, laid }
+        Self {
+            ctx,
+            set,
+            clear,
+            laid,
+        }
     }
 }
 

@@ -288,7 +288,8 @@ pub struct InputMoreApi {
     /// `false` exactly when `pointer_pos` is, or when `out.size` is below 32.
     pub pointer_view: unsafe extern "C" fn(ctx: usize, out: *mut PointerView) -> bool,
     /// Shakes `slot` for `duration_ms` (at most 10 s; 0 stops this mod's shaking).
-    pub rumble: unsafe extern "C" fn(ctx: usize, slot: u32, low: u16, high: u16, duration_ms: u32) -> bool,
+    pub rumble:
+        unsafe extern "C" fn(ctx: usize, slot: u32, low: u16, high: u16, duration_ms: u32) -> bool,
 }
 
 impl InputMoreApi {
@@ -306,7 +307,13 @@ impl InputMoreApi {
         unsafe extern "C" fn rumble(_: usize, _: u32, _: u16, _: u16, _: u32) -> bool {
             false
         }
-        Self { ctx, mouse_buttons, pad_extras, pointer_view, rumble }
+        Self {
+            ctx,
+            mouse_buttons,
+            pad_extras,
+            pointer_view,
+            rumble,
+        }
     }
 }
 

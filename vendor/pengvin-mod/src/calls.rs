@@ -125,7 +125,11 @@ impl Calls<'_> {
             size: size_of::<CallDesc>() as u32,
             flags: call.flags,
             name: Utf8::new(call.name),
-            picture: if picture.is_empty() { std::ptr::null() } else { picture.as_ptr() },
+            picture: if picture.is_empty() {
+                std::ptr::null()
+            } else {
+                picture.as_ptr()
+            },
             picture_width,
             picture_height,
             title_picture: call.title_picture,

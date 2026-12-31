@@ -46,6 +46,10 @@ impl WindowApi {
         ) -> bool {
             false
         }
-        Self { ctx, set_cursor_hidden, sample_shown }
+        Self {
+            ctx,
+            set_cursor_hidden,
+            sample_shown,
+        }
     }
 }

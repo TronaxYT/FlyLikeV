@@ -42,14 +42,24 @@ pub struct CodeApi {
     /// Zeroed whole pages within rel32 reach of the whole title image; `PAGE_READWRITE` or
     /// `PAGE_EXECUTE_READWRITE`. 0 on failure.
     pub near_alloc: unsafe extern "C" fn(ctx: usize, len: usize, access: u32) -> usize,
-    pub near_protect: unsafe extern "C" fn(ctx: usize, addr: usize, len: usize, access: u32) -> bool,
+    pub near_protect:
+        unsafe extern "C" fn(ctx: usize, addr: usize, len: usize, access: u32) -> bool,
     pub near_free: unsafe extern "C" fn(ctx: usize, addr: usize) -> bool,
     /// `CODE_*`.
-    pub patch_paused:
-        unsafe extern "C" fn(ctx: usize, patches: *const CodePatch, count: usize, attempts: u32) -> u32,
-    pub add_function_table:
-        unsafe extern "C" fn(ctx: usize, functions: *const core::ffi::c_void, count: u32, base: u64) -> bool,
-    pub delete_function_table: unsafe extern "C" fn(ctx: usize, functions: *const core::ffi::c_void) -> bool,
+    pub patch_paused: unsafe extern "C" fn(
+        ctx: usize,
+        patches: *const CodePatch,
+        count: usize,
+        attempts: u32,
+    ) -> u32,
+    pub add_function_table: unsafe extern "C" fn(
+        ctx: usize,
+        functions: *const core::ffi::c_void,
+        count: u32,
+        base: u64,
+    ) -> bool,
+    pub delete_function_table:
+        unsafe extern "C" fn(ctx: usize, functions: *const core::ffi::c_void) -> bool,
 }
 
 impl CodeApi {
@@ -67,12 +77,25 @@ impl CodeApi {
         unsafe extern "C" fn patch_paused(_: usize, _: *const CodePatch, _: usize, _: u32) -> u32 {
             CODE_INVALID
         }
-        unsafe extern "C" fn add_function_table(_: usize, _: *const core::ffi::c_void, _: u32, _: u64) -> bool {
+        unsafe extern "C" fn add_function_table(
+            _: usize,
+            _: *const core::ffi::c_void,
+            _: u32,
+            _: u64,
+        ) -> bool {
             false
         }
         unsafe extern "C" fn delete_function_table(_: usize, _: *const core::ffi::c_void) -> bool {
             false
         }
-        Self { ctx, near_alloc, near_protect, near_free, patch_paused, add_function_table, delete_function_table }
+        Self {
+            ctx,
+            near_alloc,
+            near_protect,
+            near_free,
+            patch_paused,
+            add_function_table,
+            delete_function_table,
+        }
     }
 }

@@ -17,7 +17,8 @@ pub type EventFn = unsafe extern "C" fn(user: usize, name: Utf8, payload: Utf8);
 #[derive(Clone, Copy)]
 pub struct EventsApi {
     pub ctx: usize,
-    pub subscribe: unsafe extern "C" fn(ctx: usize, name: Utf8, callback: EventFn, user: usize) -> u64,
+    pub subscribe:
+        unsafe extern "C" fn(ctx: usize, name: Utf8, callback: EventFn, user: usize) -> u64,
     pub unsubscribe: unsafe extern "C" fn(ctx: usize, handle: u64) -> bool,
     pub emit: unsafe extern "C" fn(ctx: usize, name: Utf8, payload: Utf8, flags: u32) -> bool,
 }
@@ -216,7 +217,8 @@ pub type PreUpscaleHookFn = unsafe extern "C" fn(user: usize, frame: *const PreU
 pub struct WorldApi {
     pub ctx: usize,
     /// Registers a file watcher; returns a nonzero handle or `0` on failure.
-    pub watch_files: unsafe extern "C" fn(ctx: usize, watcher: *const FileWatcher, user: usize) -> u64,
+    pub watch_files:
+        unsafe extern "C" fn(ctx: usize, watcher: *const FileWatcher, user: usize) -> u64,
     /// Unregisters a previously registered file watcher.
     pub unwatch_files: extern "C" fn(ctx: usize, handle: u64) -> bool,
     /// Registers a DirectStorage file-read override `(path_suffix, file_offset, bytes) -> handle`.
@@ -230,7 +232,8 @@ pub struct WorldApi {
     /// Unregisters a previously registered VFS override.
     pub unregister_vfs_override: extern "C" fn(ctx: usize, handle: u64) -> bool,
     /// Registers a pre-upscaler Vulkan render hook; returns a nonzero handle or `0` on failure.
-    pub register_pre_upscale: extern "C" fn(ctx: usize, callback: PreUpscaleHookFn, user: usize) -> u64,
+    pub register_pre_upscale:
+        extern "C" fn(ctx: usize, callback: PreUpscaleHookFn, user: usize) -> u64,
     /// Unregisters a previously registered pre-upscaler render hook.
     pub unregister_pre_upscale: extern "C" fn(ctx: usize, handle: u64) -> bool,
 }

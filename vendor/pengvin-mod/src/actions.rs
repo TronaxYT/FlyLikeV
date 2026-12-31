@@ -165,17 +165,14 @@ impl ActionsExt {
     pub fn get_binding(&self, id: ActionId) -> Option<(KeyChord, PadChord)> {
         let mut key = KeyChord::UNBOUND;
         let mut pad = PadChord::UNBOUND;
-        let ok = unsafe {
-            (self.api.get_binding)(self.api.ctx, id, &raw mut key, &raw mut pad)
-        };
+        let ok = unsafe { (self.api.get_binding)(self.api.ctx, id, &raw mut key, &raw mut pad) };
         ok.then_some((key, pad))
     }
 
     pub fn format_binding(&self, id: ActionId) -> Option<String> {
         let mut stack = [0u8; 128];
-        let full = unsafe {
-            (self.api.format_binding)(self.api.ctx, id, stack.as_mut_ptr(), stack.len())
-        };
+        let full =
+            unsafe { (self.api.format_binding)(self.api.ctx, id, stack.as_mut_ptr(), stack.len()) };
         if full == 0 {
             return None;
         }
@@ -183,9 +180,8 @@ impl ActionsExt {
             return std::str::from_utf8(&stack[..full]).ok().map(str::to_owned);
         }
         let mut heap = vec![0u8; full];
-        let written = unsafe {
-            (self.api.format_binding)(self.api.ctx, id, heap.as_mut_ptr(), heap.len())
-        };
+        let written =
+            unsafe { (self.api.format_binding)(self.api.ctx, id, heap.as_mut_ptr(), heap.len()) };
         let len = written.min(heap.len());
         heap.truncate(len);
         String::from_utf8(heap).ok()

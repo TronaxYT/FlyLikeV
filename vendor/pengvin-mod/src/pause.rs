@@ -29,6 +29,10 @@ impl PauseMenuApi {
         unsafe extern "C" fn claim_row(_: usize, _: usize) -> bool {
             false
         }
-        Self { ctx, row_owner, claim_row }
+        Self {
+            ctx,
+            row_owner,
+            claim_row,
+        }
     }
 }

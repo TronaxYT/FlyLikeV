@@ -1,8 +1,13 @@
 //! ABI v1.6 native watch: watching the title's calls of one native from its scripts.
 
 /// `(user, hash, args, argc, results) -> true` skips the native. On the script thread, inside the call.
-pub type NativePreFn =
-    unsafe extern "C" fn(user: usize, hash: u64, args: *const u64, argc: u32, results: *mut u64) -> bool;
+pub type NativePreFn = unsafe extern "C" fn(
+    user: usize,
+    hash: u64,
+    args: *const u64,
+    argc: u32,
+    results: *mut u64,
+) -> bool;
 /// `(user, hash, args, argc, results)` after the native ran. On the script thread, inside the call.
 pub type NativePostFn =
     unsafe extern "C" fn(user: usize, hash: u64, args: *const u64, argc: u32, results: *const u64);
@@ -45,6 +50,10 @@ impl NativeWatchApi {
         unsafe extern "C" fn unwatch(_: usize, _: u64) -> bool {
             false
         }
-        Self { ctx, watch, unwatch }
+        Self {
+            ctx,
+            watch,
+            unwatch,
+        }
     }
 }

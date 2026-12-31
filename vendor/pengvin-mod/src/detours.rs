@@ -47,7 +47,8 @@ impl DetourDesc {
 pub struct DetoursApi {
     pub ctx: usize,
     /// `HOOK_*`; on `HOOK_OK` `*out_handle` names the link. Any thread.
-    pub install: unsafe extern "C" fn(ctx: usize, desc: *const DetourDesc, out_handle: *mut u64) -> u32,
+    pub install:
+        unsafe extern "C" fn(ctx: usize, desc: *const DetourDesc, out_handle: *mut u64) -> u32,
     /// Unlinks; never fails for a live handle.
     pub remove: unsafe extern "C" fn(ctx: usize, handle: u64) -> u32,
     /// Off: calls skip this link and go on down the chain.
@@ -71,7 +72,13 @@ impl DetoursApi {
         unsafe extern "C" fn set_target_enabled(_: usize, _: usize, _: bool) -> u32 {
             HOOK_NOT_FOUND
         }
-        Self { ctx, install, remove, set_enabled, set_target_enabled }
+        Self {
+            ctx,
+            install,
+            remove,
+            set_enabled,
+            set_target_enabled,
+        }
     }
 }
 
@@ -83,7 +90,8 @@ pub struct DetoursMoreApi {
     /// The title's own bytes at `target..target + len`, as its executable holds them once
     /// relocated, whatever jumps, chains or patches are written there now. `false` when the range
     /// is not inside the title's image or its executable cannot be read. Any thread.
-    pub original_bytes: unsafe extern "C" fn(ctx: usize, target: usize, out: *mut u8, len: usize) -> bool,
+    pub original_bytes:
+        unsafe extern "C" fn(ctx: usize, target: usize, out: *mut u8, len: usize) -> bool,
 }
 
 impl DetoursMoreApi {
@@ -92,6 +100,9 @@ impl DetoursMoreApi {
         unsafe extern "C" fn original_bytes(_: usize, _: usize, _: *mut u8, _: usize) -> bool {
             false
         }
-        Self { ctx, original_bytes }
+        Self {
+            ctx,
+            original_bytes,
+        }
     }
 }

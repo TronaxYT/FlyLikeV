@@ -21,7 +21,10 @@ impl HostNetApi {
         unsafe extern "C" fn listen_host_loopback(_: usize, _: u16, _: u32, _: *mut u16) -> i32 {
             -ENOSYS
         }
-        Self { ctx, listen_host_loopback }
+        Self {
+            ctx,
+            listen_host_loopback,
+        }
     }
 }
 

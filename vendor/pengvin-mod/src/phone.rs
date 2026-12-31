@@ -166,7 +166,14 @@ impl PhoneTile {
 
 impl Default for PhoneTile {
     fn default() -> Self {
-        Self { id: 0, flags: 0, label: 0, folder: 0, icon: 0, name: [0; 96] }
+        Self {
+            id: 0,
+            flags: 0,
+            label: 0,
+            folder: 0,
+            icon: 0,
+            name: [0; 96],
+        }
     }
 }
 
@@ -234,7 +241,18 @@ impl PhoneApi {
         unsafe extern "C" fn tiles(_: usize, _: *mut PhoneTile, _: u32, _: u32) -> u32 {
             0
         }
-        Self { ctx, prepare, add, remove: one, mark, paint, open: one, close: one, state, tiles }
+        Self {
+            ctx,
+            prepare,
+            add,
+            remove: one,
+            mark,
+            paint,
+            open: one,
+            close: one,
+            state,
+            tiles,
+        }
     }
 }
 
@@ -328,7 +346,11 @@ impl Phone<'_> {
             flags: listing.flags,
             key: Utf8::new(listing.key),
             name: Utf8::new(listing.name),
-            icon: if icon.is_empty() { std::ptr::null() } else { icon.as_ptr() },
+            icon: if icon.is_empty() {
+                std::ptr::null()
+            } else {
+                icon.as_ptr()
+            },
             icon_width,
             icon_height,
             title_icon: listing.title_icon,

@@ -50,8 +50,7 @@ pub struct Overlay {
         unsafe extern "C" fn(usize, u32, f32, f32, f32, f32, f32, f32, f32, f32) -> i32,
     pub canvas_destroy: unsafe extern "C" fn(usize, u32),
     /// Additive-blended image (RGB overdrive `0..=2`, alpha `0..=1`).
-    pub image_add:
-        unsafe extern "C" fn(usize, Utf8, f32, f32, f32, f32, f32, f32, f32, f32) -> i32,
+    pub image_add: unsafe extern "C" fn(usize, Utf8, f32, f32, f32, f32, f32, f32, f32, f32) -> i32,
     /// Evict a cached image path so subsequent loads re-read disk.
     pub image_release: unsafe extern "C" fn(usize, Utf8) -> i32,
     /// Decode PNG/JPEG/BMP/GIF/WebP bytes under an arbitrary `u64` key.
@@ -75,8 +74,7 @@ pub struct Overlay {
     /// 4-corner gradient rect: `x, y, w, h, corners` (`[tl, tr, br, bl]` straight RGBA).
     pub rect_gradient: unsafe extern "C" fn(usize, f32, f32, f32, f32, *const [f32; 4]),
     /// Indexed 2D triangle mesh (`canvas_id == 0` for untextured vertex colors).
-    pub draw_mesh:
-        unsafe extern "C" fn(usize, u32, *const MeshVertex, usize, *const u32, usize),
+    pub draw_mesh: unsafe extern "C" fn(usize, u32, *const MeshVertex, usize, *const u32, usize),
 }
 
 impl Overlay {
@@ -137,15 +135,7 @@ impl Overlay {
         }
     }
 
-    pub fn text(
-        &self,
-        x: f32,
-        y: f32,
-        text: &str,
-        scale: f32,
-        color: [f32; 4],
-        align: i32,
-    ) {
+    pub fn text(&self, x: f32, y: f32, text: &str, scale: f32, color: [f32; 4], align: i32) {
         // SAFETY: `text` is borrowed only for the synchronous draw call.
         unsafe {
             (self.text)(
@@ -238,26 +228,15 @@ impl Overlay {
     #[allow(clippy::too_many_arguments)]
     pub fn canvas_draw(&self, id: u32, x: f32, y: f32, w: f32, h: f32, tint: [f32; 4]) -> bool {
         unsafe {
-            (self.canvas_draw)(
-                self.ctx, id, x, y, w, h, tint[0], tint[1], tint[2], tint[3],
-            ) != 0
+            (self.canvas_draw)(self.ctx, id, x, y, w, h, tint[0], tint[1], tint[2], tint[3]) != 0
         }
     }
 
     #[allow(clippy::too_many_arguments)]
-    pub fn canvas_draw_add(
-        &self,
-        id: u32,
-        x: f32,
-        y: f32,
-        w: f32,
-        h: f32,
-        tint: [f32; 4],
-    ) -> bool {
+    pub fn canvas_draw_add(&self, id: u32, x: f32, y: f32, w: f32, h: f32, tint: [f32; 4]) -> bool {
         unsafe {
-            (self.canvas_draw_add)(
-                self.ctx, id, x, y, w, h, tint[0], tint[1], tint[2], tint[3],
-            ) != 0
+            (self.canvas_draw_add)(self.ctx, id, x, y, w, h, tint[0], tint[1], tint[2], tint[3])
+                != 0
         }
     }
 
@@ -344,16 +323,7 @@ impl Overlay {
     }
 
     #[allow(clippy::too_many_arguments)]
-    pub fn triangle(
-        &self,
-        x0: f32,
-        y0: f32,
-        x1: f32,
-        y1: f32,
-        x2: f32,
-        y2: f32,
-        color: [f32; 4],
-    ) {
+    pub fn triangle(&self, x0: f32, y0: f32, x1: f32, y1: f32, x2: f32, y2: f32, color: [f32; 4]) {
         unsafe {
             (self.triangle)(
                 self.ctx, x0, y0, x1, y1, x2, y2, color[0], color[1], color[2], color[3],

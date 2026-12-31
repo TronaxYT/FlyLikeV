@@ -10,9 +10,8 @@ use pengvin_mod::input::{
 };
 
 /// All Numpad virtual keys that PengVIn's RICO hardcodes to the right stick (camera).
-pub const NUMPAD_CAMERA_KEYS: [u8; 5] = [
-    VK_NUMPAD8, VK_NUMPAD5, VK_NUMPAD4, VK_NUMPAD6, VK_NUMPAD2,
-];
+pub const NUMPAD_CAMERA_KEYS: [u8; 5] =
+    [VK_NUMPAD8, VK_NUMPAD5, VK_NUMPAD4, VK_NUMPAD6, VK_NUMPAD2];
 
 /// PengVIn RICO virtual keys that drive aircraft flight axes/buttons:
 /// - `VK_LCONTROL` (`Ctrl`):  `INPUT_VEH_PLANE_PITCH_DOWN_ONLY` / `INPUT_VEH_FLY_PITCH_DOWN_ONLY`
@@ -364,8 +363,8 @@ impl Controller {
         let (pitch_down, pitch_up, numpad_roll_left, numpad_roll_right) =
             if self.settings.numpad_flight {
                 let raw_down = self.physical.num8;
-                let raw_up = self.physical.num5
-                    || (self.settings.numpad2_pitch_up && self.physical.num2);
+                let raw_up =
+                    self.physical.num5 || (self.settings.numpad2_pitch_up && self.physical.num2);
                 let (down, up) = if self.settings.invert_pitch {
                     (raw_up, raw_down)
                 } else {
@@ -430,12 +429,7 @@ impl Controller {
     /// Handles a raw key edge from PengVIn's `on_key` callback.
     ///
     /// Returns `true` if PengVIn should consume this key from RICO and the title.
-    pub fn handle_key(
-        &mut self,
-        vk: u8,
-        down: bool,
-        emit: impl FnMut(u8, bool) -> bool,
-    ) -> bool {
+    pub fn handle_key(&mut self, vk: u8, down: bool, emit: impl FnMut(u8, bool) -> bool) -> bool {
         let tracked = self.physical.set(vk, down);
         if tracked {
             self.sync_outputs(emit);
@@ -483,11 +477,7 @@ impl Controller {
     }
 
     /// Applies updated settings and immediately synchronizes injected keys.
-    pub fn update_settings(
-        &mut self,
-        settings: Settings,
-        emit: impl FnMut(u8, bool) -> bool,
-    ) {
+    pub fn update_settings(&mut self, settings: Settings, emit: impl FnMut(u8, bool) -> bool) {
         self.settings = settings;
         self.sync_outputs(emit);
     }
@@ -576,7 +566,10 @@ mod tests {
             });
             assert!(!consumed_up);
         }
-        assert!(emitted.is_empty(), "on-foot numpad must not inject flight keys");
+        assert!(
+            emitted.is_empty(),
+            "on-foot numpad must not inject flight keys"
+        );
 
         // A and D must remain completely untouched on foot.
         for vk in [VK_A, VK_D] {
@@ -640,14 +633,23 @@ mod tests {
         });
 
         // On runway: A steers left via Left Stick X (VK_A), NOT Z rudder; Numpad 5 still pitches up for takeoff!
-        assert!(ctrl.handle_key(VK_A, true, |k, d| { emitted.push((k, d)); true }));
-        assert!(ctrl.handle_key(VK_NUMPAD5, true, |k, d| { emitted.push((k, d)); true }));
+        assert!(ctrl.handle_key(VK_A, true, |k, d| {
+            emitted.push((k, d));
+            true
+        }));
+        assert!(ctrl.handle_key(VK_NUMPAD5, true, |k, d| {
+            emitted.push((k, d));
+            true
+        }));
         assert_eq!(emitted, vec![(OUT_ROLL_LEFT, true), (OUT_PITCH_UP, true)]);
 
         // Plane lifts off while A and Numpad 5 are still held:
         // VK_A (ground steer) releases and VK_Z (air rudder yaw) engages cleanly; pitch stays held!
         emitted.clear();
-        ctrl.update_context(flying_plane_ctx(), |k, d| { emitted.push((k, d)); true });
+        ctrl.update_context(flying_plane_ctx(), |k, d| {
+            emitted.push((k, d));
+            true
+        });
         assert_eq!(emitted, vec![(OUT_ROLL_LEFT, false), (OUT_YAW_LEFT, true)]);
         assert!(ctrl.injected().pitch_up);
         assert!(ctrl.injected().yaw_left);
@@ -655,13 +657,19 @@ mod tests {
 
         // Now in the air, Numpad 4 rolls independently while A yaws!
         emitted.clear();
-        ctrl.handle_key(VK_NUMPAD4, true, |k, d| { emitted.push((k, d)); true });
+        ctrl.handle_key(VK_NUMPAD4, true, |k, d| {
+            emitted.push((k, d));
+            true
+        });
         assert_eq!(emitted, vec![(OUT_ROLL_LEFT, true)]);
 
         // Plane touches down on landing while A is held (Numpad 4 released first):
         ctrl.handle_key(VK_NUMPAD4, false, |_, _| true);
         emitted.clear();
-        ctrl.update_context(grounded_plane_ctx(), |k, d| { emitted.push((k, d)); true });
+        ctrl.update_context(grounded_plane_ctx(), |k, d| {
+            emitted.push((k, d));
+            true
+        });
         assert_eq!(emitted, vec![(OUT_YAW_LEFT, false), (OUT_ROLL_LEFT, true)]);
     }
 
@@ -674,8 +682,14 @@ mod tests {
             true
         });
 
-        assert!(ctrl.handle_key(VK_A, true, |k, d| { emitted.push((k, d)); true }));
-        assert!(ctrl.handle_key(VK_NUMPAD4, true, |k, d| { emitted.push((k, d)); true }));
+        assert!(ctrl.handle_key(VK_A, true, |k, d| {
+            emitted.push((k, d));
+            true
+        }));
+        assert!(ctrl.handle_key(VK_NUMPAD4, true, |k, d| {
+            emitted.push((k, d));
+            true
+        }));
         assert_eq!(emitted, vec![(OUT_YAW_LEFT, true), (OUT_ROLL_LEFT, true)]);
     }
 
@@ -711,9 +725,18 @@ mod tests {
         });
 
         // Hold A (yaw left -> Z), Numpad4 (roll left -> A), and Numpad8 (pitch down -> LCtrl).
-        assert!(ctrl.handle_key(VK_A, true, |k, d| { emitted.push((k, d)); true }));
-        assert!(ctrl.handle_key(VK_NUMPAD4, true, |k, d| { emitted.push((k, d)); true }));
-        assert!(ctrl.handle_key(VK_NUMPAD8, true, |k, d| { emitted.push((k, d)); true }));
+        assert!(ctrl.handle_key(VK_A, true, |k, d| {
+            emitted.push((k, d));
+            true
+        }));
+        assert!(ctrl.handle_key(VK_NUMPAD4, true, |k, d| {
+            emitted.push((k, d));
+            true
+        }));
+        assert!(ctrl.handle_key(VK_NUMPAD8, true, |k, d| {
+            emitted.push((k, d));
+            true
+        }));
         assert_eq!(
             emitted,
             vec![
@@ -725,7 +748,10 @@ mod tests {
 
         // Release Numpad4 while A and Numpad8 stay held.
         emitted.clear();
-        ctrl.handle_key(VK_NUMPAD4, false, |k, d| { emitted.push((k, d)); true });
+        ctrl.handle_key(VK_NUMPAD4, false, |k, d| {
+            emitted.push((k, d));
+            true
+        });
         assert_eq!(emitted, vec![(OUT_ROLL_LEFT, false)]);
         assert!(ctrl.injected().yaw_left);
         assert!(ctrl.injected().pitch_down);
@@ -736,20 +762,32 @@ mod tests {
     fn cancels_opposing_keys_and_recovers_on_release() {
         let mut ctrl = Controller::new(Settings::default());
         let mut emitted = Vec::new();
-        ctrl.update_context(flying_plane_ctx(), |k, d| { emitted.push((k, d)); true });
+        ctrl.update_context(flying_plane_ctx(), |k, d| {
+            emitted.push((k, d));
+            true
+        });
 
         // Hold Num8 (pitch down), then press Num5 (pitch up): cancels to neutral.
-        ctrl.handle_key(VK_NUMPAD8, true, |k, d| { emitted.push((k, d)); true });
+        ctrl.handle_key(VK_NUMPAD8, true, |k, d| {
+            emitted.push((k, d));
+            true
+        });
         assert_eq!(emitted, vec![(OUT_PITCH_DOWN, true)]);
 
         emitted.clear();
-        ctrl.handle_key(VK_NUMPAD5, true, |k, d| { emitted.push((k, d)); true });
+        ctrl.handle_key(VK_NUMPAD5, true, |k, d| {
+            emitted.push((k, d));
+            true
+        });
         assert_eq!(emitted, vec![(OUT_PITCH_DOWN, false)]);
         assert!(!ctrl.injected().any());
 
         // Release Num8 while Num5 stays held: immediately pitches up.
         emitted.clear();
-        ctrl.handle_key(VK_NUMPAD8, false, |k, d| { emitted.push((k, d)); true });
+        ctrl.handle_key(VK_NUMPAD8, false, |k, d| {
+            emitted.push((k, d));
+            true
+        });
         assert_eq!(emitted, vec![(OUT_PITCH_UP, true)]);
     }
 
@@ -757,16 +795,31 @@ mod tests {
     fn releases_all_injected_keys_on_pause_exit_or_focus_loss() {
         let mut ctrl = Controller::new(Settings::default());
         let mut emitted = Vec::new();
-        ctrl.update_context(flying_plane_ctx(), |k, d| { emitted.push((k, d)); true });
+        ctrl.update_context(flying_plane_ctx(), |k, d| {
+            emitted.push((k, d));
+            true
+        });
 
-        ctrl.handle_key(VK_A, true, |k, d| { emitted.push((k, d)); true });
-        ctrl.handle_key(VK_NUMPAD5, true, |k, d| { emitted.push((k, d)); true });
+        ctrl.handle_key(VK_A, true, |k, d| {
+            emitted.push((k, d));
+            true
+        });
+        ctrl.handle_key(VK_NUMPAD5, true, |k, d| {
+            emitted.push((k, d));
+            true
+        });
         assert!(ctrl.injected().yaw_left && ctrl.injected().pitch_up);
 
         // Open pause menu: all injected keys must release immediately.
         emitted.clear();
-        let paused = Context { paused: true, ..flying_plane_ctx() };
-        let (blocked, len) = ctrl.update_context(paused, |k, d| { emitted.push((k, d)); true });
+        let paused = Context {
+            paused: true,
+            ..flying_plane_ctx()
+        };
+        let (blocked, len) = ctrl.update_context(paused, |k, d| {
+            emitted.push((k, d));
+            true
+        });
         assert_eq!(emitted, vec![(OUT_PITCH_UP, false), (OUT_YAW_LEFT, false)]);
         assert!(!ctrl.injected().any());
         // A/D are NOT blocked while paused, so menu navigation works normally.
@@ -774,10 +827,16 @@ mod tests {
         assert!(!blocked[..len].contains(&VK_D));
 
         // Focus loss also clears tracked physical state so returning doesn't get stuck.
-        let unfocused = Context { window_focused: false, ..flying_plane_ctx() };
+        let unfocused = Context {
+            window_focused: false,
+            ..flying_plane_ctx()
+        };
         ctrl.update_context(unfocused, |_, _| true);
         emitted.clear();
-        ctrl.update_context(flying_plane_ctx(), |k, d| { emitted.push((k, d)); true });
+        ctrl.update_context(flying_plane_ctx(), |k, d| {
+            emitted.push((k, d));
+            true
+        });
         assert!(emitted.is_empty());
     }
 
@@ -791,20 +850,32 @@ mod tests {
         };
         let mut ctrl = Controller::new(settings);
         let mut emitted = Vec::new();
-        ctrl.update_context(flying_plane_ctx(), |k, d| { emitted.push((k, d)); true });
+        ctrl.update_context(flying_plane_ctx(), |k, d| {
+            emitted.push((k, d));
+            true
+        });
 
         // Inverted: Num8 -> pitch UP, Num2 -> pitch DOWN (since Num2 acts as extra Num5).
-        ctrl.handle_key(VK_NUMPAD8, true, |k, d| { emitted.push((k, d)); true });
+        ctrl.handle_key(VK_NUMPAD8, true, |k, d| {
+            emitted.push((k, d));
+            true
+        });
         assert_eq!(emitted, vec![(OUT_PITCH_UP, true)]);
         ctrl.handle_key(VK_NUMPAD8, false, |_, _| true);
 
         emitted.clear();
-        ctrl.handle_key(VK_NUMPAD2, true, |k, d| { emitted.push((k, d)); true });
+        ctrl.handle_key(VK_NUMPAD2, true, |k, d| {
+            emitted.push((k, d));
+            true
+        });
         assert_eq!(emitted, vec![(OUT_PITCH_DOWN, true)]);
         ctrl.handle_key(VK_NUMPAD2, false, |_, _| true);
 
         // With allow_numpad_in_menus = true, Numpad passes through while paused.
-        let paused = Context { paused: true, ..flying_plane_ctx() };
+        let paused = Context {
+            paused: true,
+            ..flying_plane_ctx()
+        };
         ctrl.update_context(paused, |_, _| true);
         assert!(!ctrl.handle_key(VK_NUMPAD8, true, |_, _| true));
     }
@@ -818,7 +889,10 @@ mod tests {
 
         // Simulate host queue rejecting the release edge.
         ctrl.handle_key(VK_NUMPAD8, false, |_, _| false);
-        assert!(ctrl.injected().pitch_down, "state must stay marked held until host accepts release");
+        assert!(
+            ctrl.injected().pitch_down,
+            "state must stay marked held until host accepts release"
+        );
 
         // Next tick retries and succeeds.
         let mut retried = Vec::new();
@@ -838,11 +912,20 @@ mod tests {
         ctrl.handle_key(VK_D, true, |_, _| true);
 
         let mut emitted = Vec::new();
-        ctrl.update_settings(Settings { enabled: false, ..Settings::default() }, |k, d| {
-            emitted.push((k, d));
-            true
-        });
-        assert_eq!(emitted, vec![(OUT_ROLL_RIGHT, false), (OUT_YAW_RIGHT, false)]);
+        ctrl.update_settings(
+            Settings {
+                enabled: false,
+                ..Settings::default()
+            },
+            |k, d| {
+                emitted.push((k, d));
+                true
+            },
+        );
+        assert_eq!(
+            emitted,
+            vec![(OUT_ROLL_RIGHT, false), (OUT_YAW_RIGHT, false)]
+        );
         assert!(!ctrl.handle_key(VK_NUMPAD8, true, |_, _| true));
         assert!(!ctrl.handle_key(VK_A, true, |_, _| true));
 
@@ -872,10 +955,16 @@ mod tests {
 
         let mut emitted = Vec::new();
         // A/D stay untouched when wasd_yaw is off.
-        assert!(!ctrl.handle_key(VK_A, true, |k, d| { emitted.push((k, d)); true }));
+        assert!(!ctrl.handle_key(VK_A, true, |k, d| {
+            emitted.push((k, d));
+            true
+        }));
         assert!(emitted.is_empty());
         // Numpad roll still works.
-        assert!(ctrl.handle_key(VK_NUMPAD4, true, |k, d| { emitted.push((k, d)); true }));
+        assert!(ctrl.handle_key(VK_NUMPAD4, true, |k, d| {
+            emitted.push((k, d));
+            true
+        }));
         assert_eq!(emitted, vec![(OUT_ROLL_LEFT, true)]);
         ctrl.handle_key(VK_NUMPAD4, false, |_, _| true);
 
@@ -891,11 +980,17 @@ mod tests {
         );
         emitted.clear();
         // Numpad camera is still blocked, but no pitch key is injected.
-        assert!(ctrl.handle_key(VK_NUMPAD8, true, |k, d| { emitted.push((k, d)); true }));
+        assert!(ctrl.handle_key(VK_NUMPAD8, true, |k, d| {
+            emitted.push((k, d));
+            true
+        }));
         assert!(emitted.is_empty());
         // A still remaps to yaw left.
         ctrl.handle_key(VK_A, false, |_, _| true);
-        assert!(ctrl.handle_key(VK_A, true, |k, d| { emitted.push((k, d)); true }));
+        assert!(ctrl.handle_key(VK_A, true, |k, d| {
+            emitted.push((k, d));
+            true
+        }));
         assert_eq!(emitted, vec![(OUT_YAW_LEFT, true)]);
     }
 }

@@ -83,7 +83,10 @@ impl FlyLikeV {
         let n = self.host.natives();
         let required = [
             ("PLAYER_PED_ID", natives::PLAYER_PED_ID),
-            ("GET_VEHICLE_PED_IS_USING", natives::GET_VEHICLE_PED_IS_USING),
+            (
+                "GET_VEHICLE_PED_IS_USING",
+                natives::GET_VEHICLE_PED_IS_USING,
+            ),
             ("GET_PED_IN_VEHICLE_SEAT", natives::GET_PED_IN_VEHICLE_SEAT),
             ("GET_ENTITY_MODEL", natives::GET_ENTITY_MODEL),
             ("IS_THIS_MODEL_A_HELI", natives::IS_THIS_MODEL_A_HELI),
@@ -523,11 +526,7 @@ unsafe extern "C" fn on_wasd_yaw_change(user: usize, _id: ConfigId, value: bool)
 }
 
 unsafe extern "C" fn on_plane_ground_steer_change(user: usize, _id: ConfigId, value: bool) {
-    unsafe {
-        with_mod(user, |m| {
-            m.update_setting(|s| s.plane_ground_steer = value)
-        })
-    };
+    unsafe { with_mod(user, |m| m.update_setting(|s| s.plane_ground_steer = value)) };
 }
 
 unsafe extern "C" fn on_invert_pitch_change(user: usize, _id: ConfigId, value: bool) {
@@ -535,11 +534,7 @@ unsafe extern "C" fn on_invert_pitch_change(user: usize, _id: ConfigId, value: b
 }
 
 unsafe extern "C" fn on_numpad2_pitch_up_change(user: usize, _id: ConfigId, value: bool) {
-    unsafe {
-        with_mod(user, |m| {
-            m.update_setting(|s| s.numpad2_pitch_up = value)
-        })
-    };
+    unsafe { with_mod(user, |m| m.update_setting(|s| s.numpad2_pitch_up = value)) };
 }
 
 unsafe extern "C" fn on_aircraft_toast_change(user: usize, _id: ConfigId, value: bool) {

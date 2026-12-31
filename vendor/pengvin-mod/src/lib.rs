@@ -31,9 +31,9 @@ pub mod net;
 pub mod overlay;
 pub mod pause;
 pub mod phone;
-pub mod retained;
 pub mod programs;
 pub mod regions;
+pub mod retained;
 pub mod saves;
 pub mod screens;
 pub mod session;
@@ -67,8 +67,7 @@ pub const ENTRY_SYMBOL: &[u8] = b"pengvin_mod_entry\0";
 /// The host passes a pinned [`HostApi`] valid until after [`ModCallbacks::shutdown`] returns and a
 /// zeroed [`ModCallbacks`] with `callbacks.size = size_of::<ModCallbacks>() as u32`. Return `true`
 /// to accept loading, or `false` to reject loading and discard any staged patches.
-pub type EntryFn =
-    unsafe extern "C" fn(host: *const HostApi, callbacks: *mut ModCallbacks) -> bool;
+pub type EntryFn = unsafe extern "C" fn(host: *const HostApi, callbacks: *mut ModCallbacks) -> bool;
 
 /// Borrowed UTF-8 byte view across the C ABI. No trailing NUL is required.
 #[repr(C)]
@@ -249,13 +248,16 @@ pub struct ModCallbacks {
     /// Called on the HUD compositing thread when drawing overlays.
     pub overlay: Option<unsafe extern "C" fn(user: usize, surface: *const Overlay)>,
     /// Low-level keyboard edge listener; return `true` to consume the key from the title.
-    pub on_key:
-        Option<unsafe extern "C" fn(user: usize, vk: u8, down: bool, repeats: u16, modifiers: u8) -> bool>,
+    pub on_key: Option<
+        unsafe extern "C" fn(user: usize, vk: u8, down: bool, repeats: u16, modifiers: u8) -> bool,
+    >,
     /// Low-level mouse filter; return `true` to consume motion/buttons/wheel from the title.
-    pub on_mouse:
-        Option<unsafe extern "C" fn(user: usize, buttons: u8, dx: i32, dy: i32, wheel: i32) -> bool>,
+    pub on_mouse: Option<
+        unsafe extern "C" fn(user: usize, buttons: u8, dx: i32, dy: i32, wheel: i32) -> bool,
+    >,
     /// Mutable gamepad filter; return consumed `PAD_*` mask (`u32::MAX` consumes the whole device).
-    pub on_gamepad: Option<unsafe extern "C" fn(user: usize, slot: u32, connected: bool, pad: *mut Pad) -> u32>,
+    pub on_gamepad:
+        Option<unsafe extern "C" fn(user: usize, slot: u32, connected: bool, pad: *mut Pad) -> u32>,
     /// Called when the session ends; flush state and stop worker threads.
     pub shutdown: Option<unsafe extern "C" fn(user: usize)>,
 }
@@ -380,7 +382,12 @@ impl Host {
             (&raw mut (*full).calls).write(calls::CallsApi::unsupported(0));
             table.assume_init()
         };
-        Some((Self { raw: Arc::as_ptr(&table) }, Some(table)))
+        Some((
+            Self {
+                raw: Arc::as_ptr(&table),
+            },
+            Some(table),
+        ))
     }
 
     pub fn raw(&self) -> &HostApi {
@@ -483,44 +490,64 @@ impl Host {
     }
 
     pub fn fibers(&self) -> ext::Fibers<'_> {
-        ext::Fibers { api: &self.raw().fibers }
+        ext::Fibers {
+            api: &self.raw().fibers,
+        }
     }
 
     pub fn draw2d(&self) -> ext::Draw2d<'_> {
-        ext::Draw2d { api: &self.raw().draw2d }
+        ext::Draw2d {
+            api: &self.raw().draw2d,
+        }
     }
 
     pub fn input_ext(&self) -> ext::InputExt<'_> {
-        ext::InputExt { api: &self.raw().input_ext }
+        ext::InputExt {
+            api: &self.raw().input_ext,
+        }
     }
 
     pub fn natives_ext(&self) -> ext::NativesExt<'_> {
-        ext::NativesExt { api: &self.raw().natives_ext }
+        ext::NativesExt {
+            api: &self.raw().natives_ext,
+        }
     }
 
     pub fn texture_layers(&self) -> TextureLayers<'_> {
-        TextureLayers { api: &self.raw().texture_layers }
+        TextureLayers {
+            api: &self.raw().texture_layers,
+        }
     }
 
     pub fn screens(&self) -> screens::Screens<'_> {
-        screens::Screens { api: &self.raw().screens }
+        screens::Screens {
+            api: &self.raw().screens,
+        }
     }
 
     pub fn programs(&self) -> programs::Programs<'_> {
-        programs::Programs { api: &self.raw().programs }
+        programs::Programs {
+            api: &self.raw().programs,
+        }
     }
 
     pub fn phone(&self) -> phone::Phone<'_> {
-        phone::Phone { api: &self.raw().phone }
+        phone::Phone {
+            api: &self.raw().phone,
+        }
     }
 
     pub fn files(&self) -> files::Files<'_> {
-        files::Files { api: &self.raw().files }
+        files::Files {
+            api: &self.raw().files,
+        }
     }
 
     /// ABI v1.9: calls to and from the player on the in-game phone.
     pub fn calls(&self) -> calls::Calls<'_> {
-        calls::Calls { api: &self.raw().calls }
+        calls::Calls {
+            api: &self.raw().calls,
+        }
     }
 }
 
@@ -633,7 +660,13 @@ impl<T: NativeMod> ModInstance<T> {
         }
     }
 
-    unsafe extern "C" fn on_key(user: usize, vk: u8, down: bool, repeats: u16, modifiers: u8) -> bool {
+    unsafe extern "C" fn on_key(
+        user: usize,
+        vk: u8,
+        down: bool,
+        repeats: u16,
+        modifiers: u8,
+    ) -> bool {
         unsafe { Self::dispatch(user, "on_key", |m| m.on_key(vk, down, repeats, modifiers)) }
     }
 
@@ -645,7 +678,11 @@ impl<T: NativeMod> ModInstance<T> {
         if pad.is_null() {
             return 0;
         }
-        unsafe { Self::dispatch(user, "on_gamepad", |m| m.on_gamepad(slot, connected, &mut *pad)) }
+        unsafe {
+            Self::dispatch(user, "on_gamepad", |m| {
+                m.on_gamepad(slot, connected, &mut *pad)
+            })
+        }
     }
 
     unsafe extern "C" fn shutdown(user: usize) {
@@ -673,7 +710,10 @@ pub unsafe fn run_entry<T: NativeMod>(
     // SAFETY: read only the leading `size` field before forming a full `&mut ModCallbacks`.
     let cb_size = unsafe { (&raw const (*callbacks_ptr).size).read() };
     if (cb_size as usize) < size_of::<ModCallbacks>() {
-        host.log(LogLevel::Error, "ModCallbacks struct size too small for ABI v1");
+        host.log(
+            LogLevel::Error,
+            "ModCallbacks struct size too small for ABI v1",
+        );
         return false;
     }
     // SAFETY: `callbacks_ptr` is exclusively borrowed and verified to cover `ModCallbacks`.
@@ -685,7 +725,11 @@ pub unsafe fn run_entry<T: NativeMod>(
 
     // Convert to a raw pointer before `register` so any raw pointers derived from `&self`
     // inside `register` are never invalidated by a subsequent `Box` move.
-    let raw = Box::into_raw(Box::new(ModInstance { host, state, legacy }));
+    let raw = Box::into_raw(Box::new(ModInstance {
+        host,
+        state,
+        legacy,
+    }));
     if start(host, "register", || unsafe { &*raw }.state.register(host)).is_none() {
         unsafe { ModInstance::<T>::destroy(raw) };
         return false;
@@ -718,24 +762,24 @@ macro_rules! declare_mod {
 
 #[cfg(test)]
 mod tests {
-    use std::mem::{align_of, offset_of};
     use std::io::Write;
+    use std::mem::{align_of, offset_of};
     use std::process::{Command, Stdio};
 
     use super::*;
     use crate::actions::{ActionDesc, ActionsExtApi, KeyChord, PadChord};
     use crate::events::{
         COMPRESSION_BCPACK, COMPRESSION_NONE, COMPRESSION_ZLIB, EVENT_DEFERRED, EVENT_EXCLUDE_SELF,
-        FileWatcher, PATH_DSTORAGE, PATH_READFILE, PLAN_AS_USUAL, PLAN_PREFIX,
-        PLAN_SKIP, PreUpscaleFrame, ReadInfo, ReadPlan,
+        FileWatcher, PATH_DSTORAGE, PATH_READFILE, PLAN_AS_USUAL, PLAN_PREFIX, PLAN_SKIP,
+        PreUpscaleFrame, ReadInfo, ReadPlan,
     };
     use crate::gpu::{ExternalOverlayFrame, GpuExtApi};
     use crate::hooks::{MemoryExtApi, Regs};
     use crate::input::{
-        BLOCK_ALL_PAD, BLOCK_KEYBOARD, BLOCK_MOUSE, BLOCK_PAD_NAV, MOD_ALT, MOD_CTRL,
-        MOD_SHIFT, PAD_A, PAD_B, PAD_DPAD_DOWN, PAD_DPAD_LEFT, PAD_DPAD_RIGHT, PAD_DPAD_UP,
-        PAD_LEFT_SHOULDER, PAD_LEFT_THUMB, PAD_MENU, PAD_RIGHT_SHOULDER, PAD_RIGHT_THUMB,
-        PAD_VIEW, PAD_X, PAD_Y, Pad, VK_F8, VK_GAMEPAD_A, VK_GAMEPAD_RIGHT_THUMBSTICK_BUTTON,
+        BLOCK_ALL_PAD, BLOCK_KEYBOARD, BLOCK_MOUSE, BLOCK_PAD_NAV, MOD_ALT, MOD_CTRL, MOD_SHIFT,
+        PAD_A, PAD_B, PAD_DPAD_DOWN, PAD_DPAD_LEFT, PAD_DPAD_RIGHT, PAD_DPAD_UP, PAD_LEFT_SHOULDER,
+        PAD_LEFT_THUMB, PAD_MENU, PAD_RIGHT_SHOULDER, PAD_RIGHT_THUMB, PAD_VIEW, PAD_X, PAD_Y, Pad,
+        VK_F8, VK_GAMEPAD_A, VK_GAMEPAD_RIGHT_THUMBSTICK_BUTTON,
     };
     use crate::overlay::{MeshVertex, Overlay};
 
@@ -821,7 +865,10 @@ mod tests {
             ("PENGVIN_PHONE_APP_ROTATES", phone::PhoneApp::ROTATES),
             ("PENGVIN_PHONE_STATE_HOME", phone::PhoneState::HOME),
             ("PENGVIN_PHONE_STATE_FREE", phone::PhoneState::FREE),
-            ("PENGVIN_PHONE_STATE_LANDSCAPE", phone::PhoneState::LANDSCAPE),
+            (
+                "PENGVIN_PHONE_STATE_LANDSCAPE",
+                phone::PhoneState::LANDSCAPE,
+            ),
             ("PENGVIN_PHONE_TILE_MOD", phone::PhoneTile::MOD),
             ("PENGVIN_PHONE_TILE_FOLDER", phone::PhoneTile::FOLDER),
             ("PENGVIN_PHONE_TILE_LOCKED", phone::PhoneTile::LOCKED),
@@ -850,12 +897,18 @@ mod tests {
         );
         check("PENGVIN_HTTP_TRUNCATED", net::HTTP_TRUNCATED as usize);
         check("PENGVIN_HTTP_MOST_BODY", net::HTTP_MOST_BODY as usize);
-        check("PENGVIN_HTTP_MOST_TIMEOUT_MS", net::HTTP_MOST_TIMEOUT_MS as usize);
+        check(
+            "PENGVIN_HTTP_MOST_TIMEOUT_MS",
+            net::HTTP_MOST_TIMEOUT_MS as usize,
+        );
         check("PENGVIN_HTTP_MOST_WAITING", net::HTTP_MOST_WAITING as usize);
         layout!(detours::DetoursMoreApi, pengvin_detours_more_api_t, 16, original_bytes: 8);
         layout!(window::WindowApi, pengvin_window_api_t, 24, set_cursor_hidden: 8, sample_shown: 16);
         layout!(window::WindowPoint, pengvin_window_point_t, 8, x: 0, y: 4);
-        check("PENGVIN_SAMPLE_SHOWN_MAX", window::SAMPLE_SHOWN_MAX as usize);
+        check(
+            "PENGVIN_SAMPLE_SHOWN_MAX",
+            window::SAMPLE_SHOWN_MAX as usize,
+        );
         layout!(native_watch::NativeWatchDesc, pengvin_native_watch_desc_t, 40,
             size: 0, hash: 8, pre: 16, post: 24, user: 32,
         );
@@ -960,16 +1013,46 @@ mod tests {
         layout!(TextureLayersApi, pengvin_texture_layers_api_t, 32);
         check("PENGVIN_MOD_ABI_VERSION", ABI_VERSION as usize);
         check("PENGVIN_MOD_ABI_MINOR", ABI_MINOR as usize);
-        check("PENGVIN_SCREEN_WATCHER_SIZE_V1_4", screens::ScreenWatcher::SIZE_V1_4 as usize);
-        check("PENGVIN_SCREEN_PAINT_SIZE_V1_4", screens::ScreenPaint::SIZE_V1_4 as usize);
-        check("PENGVIN_SCREEN_PAINT_BLEND", screens::ScreenPaint::BLEND as usize);
-        check("PENGVIN_SCREEN_PAINT_MOST_POINTS", screens::ScreenPaint::MOST_POINTS as usize);
-        check("PENGVIN_PROGRAM_RUN_SIZE_V1_4", programs::ProgramRun::SIZE_V1_4 as usize);
-        check("PENGVIN_PROGRAM_STARTED_SIZE_V1_4", programs::ProgramStarted::SIZE_V1_4 as usize);
-        check("PENGVIN_PROGRAM_RUN_MOST_EXTRA", programs::ProgramRun::MOST_EXTRA as usize);
-        check("PENGVIN_PROGRAM_NETWORK", programs::ProgramRun::NETWORK as usize);
-        check("PENGVIN_FILE_WATCHER_SIZE_V1", FileWatcher::SIZE_V1 as usize);
-        check("PENGVIN_FILE_WATCHER_SIZE_V1_6", FileWatcher::SIZE_V1_6 as usize);
+        check(
+            "PENGVIN_SCREEN_WATCHER_SIZE_V1_4",
+            screens::ScreenWatcher::SIZE_V1_4 as usize,
+        );
+        check(
+            "PENGVIN_SCREEN_PAINT_SIZE_V1_4",
+            screens::ScreenPaint::SIZE_V1_4 as usize,
+        );
+        check(
+            "PENGVIN_SCREEN_PAINT_BLEND",
+            screens::ScreenPaint::BLEND as usize,
+        );
+        check(
+            "PENGVIN_SCREEN_PAINT_MOST_POINTS",
+            screens::ScreenPaint::MOST_POINTS as usize,
+        );
+        check(
+            "PENGVIN_PROGRAM_RUN_SIZE_V1_4",
+            programs::ProgramRun::SIZE_V1_4 as usize,
+        );
+        check(
+            "PENGVIN_PROGRAM_STARTED_SIZE_V1_4",
+            programs::ProgramStarted::SIZE_V1_4 as usize,
+        );
+        check(
+            "PENGVIN_PROGRAM_RUN_MOST_EXTRA",
+            programs::ProgramRun::MOST_EXTRA as usize,
+        );
+        check(
+            "PENGVIN_PROGRAM_NETWORK",
+            programs::ProgramRun::NETWORK as usize,
+        );
+        check(
+            "PENGVIN_FILE_WATCHER_SIZE_V1",
+            FileWatcher::SIZE_V1 as usize,
+        );
+        check(
+            "PENGVIN_FILE_WATCHER_SIZE_V1_6",
+            FileWatcher::SIZE_V1_6 as usize,
+        );
         for (name, value) in [
             ("PENGVIN_MEM_COMMIT", regions::MEM_COMMIT),
             ("PENGVIN_MEM_RESERVE", regions::MEM_RESERVE),
@@ -1011,7 +1094,10 @@ mod tests {
             ("PENGVIN_WINDOW_FOCUSED", keyboard::WINDOW_FOCUSED),
             ("PENGVIN_WINDOW_VISIBLE", keyboard::WINDOW_VISIBLE),
             ("PENGVIN_WINDOW_OCCLUDED", keyboard::WINDOW_OCCLUDED),
-            ("PENGVIN_WINDOW_OCCLUSION_KNOWN", keyboard::WINDOW_OCCLUSION_KNOWN),
+            (
+                "PENGVIN_WINDOW_OCCLUSION_KNOWN",
+                keyboard::WINDOW_OCCLUSION_KNOWN,
+            ),
             ("PENGVIN_SAVE_BLOB_MOST", saves::SAVE_BLOB_MOST),
         ] {
             check(name, value as usize);
@@ -1021,14 +1107,31 @@ mod tests {
 
         let mut cc = Command::new("cc")
             .current_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/include"))
-            .args(["-std=c11", "-Wall", "-Wextra", "-Werror", "-x", "c", "-fsyntax-only", "-"])
+            .args([
+                "-std=c11",
+                "-Wall",
+                "-Wextra",
+                "-Werror",
+                "-x",
+                "c",
+                "-fsyntax-only",
+                "-",
+            ])
             .stdin(Stdio::piped())
             .stderr(Stdio::piped())
             .spawn()
             .expect("invoke cc");
-        cc.stdin.take().unwrap().write_all(header.as_bytes()).unwrap();
+        cc.stdin
+            .take()
+            .unwrap()
+            .write_all(header.as_bytes())
+            .unwrap();
         let out = cc.wait_with_output().unwrap();
-        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
 
         // Pin external ABI constants (GameInput buttons, Win32 VKs, ABI v1 masks).
         assert_eq!(
@@ -1058,7 +1161,10 @@ mod tests {
                 0x0400, 0x0800, 0x1000, 0x2000,
             ]
         );
-        assert_eq!((VK_F8, VK_GAMEPAD_A, VK_GAMEPAD_RIGHT_THUMBSTICK_BUTTON), (0x77, 0xC3, 0xD2));
+        assert_eq!(
+            (VK_F8, VK_GAMEPAD_A, VK_GAMEPAD_RIGHT_THUMBSTICK_BUTTON),
+            (0x77, 0xC3, 0xD2)
+        );
         assert_eq!([EVENT_DEFERRED, EVENT_EXCLUDE_SELF], [1, 2]);
         assert_eq!(
             [

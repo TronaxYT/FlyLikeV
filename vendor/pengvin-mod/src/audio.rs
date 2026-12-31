@@ -3,8 +3,13 @@
 use crate::Utf8;
 
 /// Callback invoked on decoded title APU PCM buffers (`samples` is interleaved f32, editable in place).
-pub type PcmTapFn =
-    unsafe extern "C" fn(user: usize, rate: u32, channels: u16, samples: *mut f32, sample_count: usize);
+pub type PcmTapFn = unsafe extern "C" fn(
+    user: usize,
+    rate: u32,
+    channels: u16,
+    samples: *mut f32,
+    sample_count: usize,
+);
 
 /// Raw C-ABI table for mod audio playback and APU taps.
 #[repr(C)]
@@ -28,8 +33,12 @@ pub struct AudioApi {
 
     // Multi-voice streaming PCM
     pub stream_open: unsafe extern "C" fn(ctx: usize, rate: u32, channels: u16, gain: f32) -> u32,
-    pub stream_write:
-        unsafe extern "C" fn(ctx: usize, handle: u32, samples: *const f32, sample_count: usize) -> usize,
+    pub stream_write: unsafe extern "C" fn(
+        ctx: usize,
+        handle: u32,
+        samples: *const f32,
+        sample_count: usize,
+    ) -> usize,
     pub stream_queued: unsafe extern "C" fn(ctx: usize, handle: u32) -> usize,
     pub stream_set_volume: unsafe extern "C" fn(ctx: usize, handle: u32, gain: f32),
     pub stream_set_paused: unsafe extern "C" fn(ctx: usize, handle: u32, paused: bool) -> bool,
@@ -37,7 +46,8 @@ pub struct AudioApi {
     pub stream_close: unsafe extern "C" fn(ctx: usize, handle: u32),
 
     // 3D spatial audio mixer
-    pub spatial_set_listener: unsafe extern "C" fn(ctx: usize, x: f32, y: f32, z: f32, yaw_rad: f32),
+    pub spatial_set_listener:
+        unsafe extern "C" fn(ctx: usize, x: f32, y: f32, z: f32, yaw_rad: f32),
     pub spatial_play_at: unsafe extern "C" fn(
         ctx: usize,
         samples: *const f32,
@@ -51,7 +61,8 @@ pub struct AudioApi {
         far: f32,
         volume: f32,
     ) -> u32,
-    pub spatial_move_voice: unsafe extern "C" fn(ctx: usize, voice: u32, x: f32, y: f32, z: f32) -> bool,
+    pub spatial_move_voice:
+        unsafe extern "C" fn(ctx: usize, voice: u32, x: f32, y: f32, z: f32) -> bool,
     pub spatial_set_volume: unsafe extern "C" fn(ctx: usize, voice: u32, volume: f32) -> bool,
     pub spatial_set_filter: unsafe extern "C" fn(ctx: usize, voice: u32, cutoff_hz: f32) -> bool,
     pub spatial_stop_voice: unsafe extern "C" fn(ctx: usize, voice: u32) -> bool,

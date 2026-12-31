@@ -23,7 +23,11 @@ impl FilesApi {
         unsafe extern "C" fn remove(_: usize, _: u64) -> bool {
             false
         }
-        Self { ctx, overlay, remove }
+        Self {
+            ctx,
+            overlay,
+            remove,
+        }
     }
 }
 

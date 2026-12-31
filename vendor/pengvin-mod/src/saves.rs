@@ -34,9 +34,11 @@ pub struct SaveWatcher {
     /// The title is about to read blobs from `container`.
     pub on_read_begins: Option<unsafe extern "C" fn(user: usize, container: Utf8)>,
     /// The title has read blobs from `container`; `blobs` reads this mod's own from it.
-    pub on_read: Option<unsafe extern "C" fn(user: usize, container: Utf8, blobs: *const SaveBlobs)>,
+    pub on_read:
+        Option<unsafe extern "C" fn(user: usize, container: Utf8, blobs: *const SaveBlobs)>,
     /// The title submits an update of `container`; `blobs`' writes and erases join it.
-    pub on_write: Option<unsafe extern "C" fn(user: usize, container: Utf8, blobs: *const SaveBlobs)>,
+    pub on_write:
+        Option<unsafe extern "C" fn(user: usize, container: Utf8, blobs: *const SaveBlobs)>,
     /// After `on_write`: whether the title's submit of that update was accepted.
     pub on_write_done: Option<unsafe extern "C" fn(user: usize, container: Utf8, accepted: bool)>,
 }
@@ -55,8 +57,13 @@ pub struct SavesApi {
     pub watch: unsafe extern "C" fn(ctx: usize, watcher: *const SaveWatcher, user: usize) -> u64,
     pub unwatch: unsafe extern "C" fn(ctx: usize, handle: u64) -> bool,
     /// Reads one blob from `container` now, outside the title's own reads. Any thread.
-    pub read_now:
-        unsafe extern "C" fn(ctx: usize, container: Utf8, name: Utf8, out: *mut u8, cap: usize) -> i64,
+    pub read_now: unsafe extern "C" fn(
+        ctx: usize,
+        container: Utf8,
+        name: Utf8,
+        out: *mut u8,
+        cap: usize,
+    ) -> i64,
 }
 
 impl SavesApi {
@@ -71,6 +78,11 @@ impl SavesApi {
         unsafe extern "C" fn read_now(_: usize, _: Utf8, _: Utf8, _: *mut u8, _: usize) -> i64 {
             SAVE_FAILED
         }
-        Self { ctx, watch, unwatch, read_now }
+        Self {
+            ctx,
+            watch,
+            unwatch,
+            read_now,
+        }
     }
 }

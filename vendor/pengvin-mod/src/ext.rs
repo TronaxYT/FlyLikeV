@@ -26,18 +26,36 @@ pub struct FibersApi {
 pub struct Draw2dApi {
     pub ctx: usize,
     pub rect: unsafe extern "C" fn(ctx: usize, x: f32, y: f32, w: f32, h: f32, rgba: u32),
-    pub line: unsafe extern "C" fn(ctx: usize, x0: f32, y0: f32, x1: f32, y1: f32, thickness: f32, rgba: u32),
+    pub line: unsafe extern "C" fn(
+        ctx: usize,
+        x0: f32,
+        y0: f32,
+        x1: f32,
+        y1: f32,
+        thickness: f32,
+        rgba: u32,
+    ),
     pub circle: unsafe extern "C" fn(ctx: usize, cx: f32, cy: f32, radius: f32, rgba: u32),
     /// `align`: 0 left, 1 centre, 2 right.
-    pub text: unsafe extern "C" fn(ctx: usize, text: Utf8, x: f32, y: f32, scale: f32, rgba: u32, align: i32),
+    pub text: unsafe extern "C" fn(
+        ctx: usize,
+        text: Utf8,
+        x: f32,
+        y: f32,
+        scale: f32,
+        rgba: u32,
+        align: i32,
+    ),
     /// Image file under the mod or data folder (PNG, JPEG, BMP, GIF, WebP); returns an id or -1.
     pub create_texture: unsafe extern "C" fn(ctx: usize, path: Utf8) -> i32,
     /// Encoded image bytes; returns an id or -1.
     pub create_texture_memory: unsafe extern "C" fn(ctx: usize, data: *const u8, len: usize) -> i32,
     pub release_texture: unsafe extern "C" fn(ctx: usize, id: i32) -> bool,
-    pub draw_image: unsafe extern "C" fn(ctx: usize, id: i32, x: f32, y: f32, w: f32, h: f32, alpha: f32),
+    pub draw_image:
+        unsafe extern "C" fn(ctx: usize, id: i32, x: f32, y: f32, w: f32, h: f32, alpha: f32),
     /// Additive blend, `rgba` tints.
-    pub draw_image_add: unsafe extern "C" fn(ctx: usize, id: i32, x: f32, y: f32, w: f32, h: f32, rgba: u32),
+    pub draw_image_add:
+        unsafe extern "C" fn(ctx: usize, id: i32, x: f32, y: f32, w: f32, h: f32, rgba: u32),
 }
 
 /// Input beyond [`crate::input::InputApi`].
@@ -70,8 +88,14 @@ pub struct NativesExtApi {
     pub name_of: unsafe extern "C" fn(ctx: usize, hash: u64, out: *mut u8, cap: usize) -> usize,
     /// Like `memory.find_pattern`, but writes up to `cap` match addresses into `out` and returns
     /// how many matches there are in total.
-    pub find_pattern_all:
-        unsafe extern "C" fn(ctx: usize, start: usize, len: usize, pattern: Utf8, out: *mut usize, cap: usize) -> usize,
+    pub find_pattern_all: unsafe extern "C" fn(
+        ctx: usize,
+        start: usize,
+        len: usize,
+        pattern: Utf8,
+        out: *mut usize,
+        cap: usize,
+    ) -> usize,
 }
 
 /// Safe handle over [`FibersApi`].
@@ -133,7 +157,8 @@ impl Draw2d<'_> {
 
     pub fn create_texture_memory(&self, data: &[u8]) -> Option<i32> {
         // SAFETY: as in `text`.
-        let id = unsafe { (self.api.create_texture_memory)(self.api.ctx, data.as_ptr(), data.len()) };
+        let id =
+            unsafe { (self.api.create_texture_memory)(self.api.ctx, data.as_ptr(), data.len()) };
         (id >= 0).then_some(id)
     }
 
@@ -180,7 +205,8 @@ impl InputExt<'_> {
         let mut buf = [0u32; 64];
         loop {
             // SAFETY: `buf` is writable for its length.
-            let n = unsafe { (self.api.drain_typed)(self.api.ctx, buf.as_mut_ptr(), buf.len()) }.min(buf.len());
+            let n = unsafe { (self.api.drain_typed)(self.api.ctx, buf.as_mut_ptr(), buf.len()) }
+                .min(buf.len());
             out.extend(buf[..n].iter().filter_map(|&c| char::from_u32(c)));
             if n < buf.len() {
                 return;
@@ -215,7 +241,8 @@ impl NativesExt<'_> {
         let mut buf = vec![0u8; 128];
         loop {
             // SAFETY: `buf` is writable for its length.
-            let len = unsafe { (self.api.name_of)(self.api.ctx, hash, buf.as_mut_ptr(), buf.len()) };
+            let len =
+                unsafe { (self.api.name_of)(self.api.ctx, hash, buf.as_mut_ptr(), buf.len()) };
             if len == 0 {
                 return None;
             }
@@ -228,11 +255,24 @@ impl NativesExt<'_> {
     }
 
     /// Every match of `pattern` in `[start, start + len)`, up to `cap` addresses, and the total count.
-    pub fn find_pattern_all(&self, start: usize, len: usize, pattern: &str, cap: usize) -> (Vec<usize>, usize) {
+    pub fn find_pattern_all(
+        &self,
+        start: usize,
+        len: usize,
+        pattern: &str,
+        cap: usize,
+    ) -> (Vec<usize>, usize) {
         let mut out = vec![0usize; cap];
         // SAFETY: `out` is writable for `cap` entries.
         let total = unsafe {
-            (self.api.find_pattern_all)(self.api.ctx, start, len, Utf8::new(pattern), out.as_mut_ptr(), cap)
+            (self.api.find_pattern_all)(
+                self.api.ctx,
+                start,
+                len,
+                Utf8::new(pattern),
+                out.as_mut_ptr(),
+                cap,
+            )
         };
         out.truncate(total.min(cap));
         (out, total)
@@ -252,9 +292,19 @@ mod unsupported {
         false
     }
     pub(super) unsafe extern "C" fn rect(_: usize, _: f32, _: f32, _: f32, _: f32, _: u32) {}
-    pub(super) unsafe extern "C" fn line(_: usize, _: f32, _: f32, _: f32, _: f32, _: f32, _: u32) {}
+    pub(super) unsafe extern "C" fn line(_: usize, _: f32, _: f32, _: f32, _: f32, _: f32, _: u32) {
+    }
     pub(super) unsafe extern "C" fn circle(_: usize, _: f32, _: f32, _: f32, _: u32) {}
-    pub(super) unsafe extern "C" fn text(_: usize, _: Utf8, _: f32, _: f32, _: f32, _: u32, _: i32) {}
+    pub(super) unsafe extern "C" fn text(
+        _: usize,
+        _: Utf8,
+        _: f32,
+        _: f32,
+        _: f32,
+        _: u32,
+        _: i32,
+    ) {
+    }
     pub(super) unsafe extern "C" fn texture(_: usize, _: Utf8) -> i32 {
         -1
     }
@@ -264,8 +314,26 @@ mod unsupported {
     pub(super) unsafe extern "C" fn release(_: usize, _: i32) -> bool {
         false
     }
-    pub(super) unsafe extern "C" fn image(_: usize, _: i32, _: f32, _: f32, _: f32, _: f32, _: f32) {}
-    pub(super) unsafe extern "C" fn image_add(_: usize, _: i32, _: f32, _: f32, _: f32, _: f32, _: u32) {}
+    pub(super) unsafe extern "C" fn image(
+        _: usize,
+        _: i32,
+        _: f32,
+        _: f32,
+        _: f32,
+        _: f32,
+        _: f32,
+    ) {
+    }
+    pub(super) unsafe extern "C" fn image_add(
+        _: usize,
+        _: i32,
+        _: f32,
+        _: f32,
+        _: f32,
+        _: f32,
+        _: u32,
+    ) {
+    }
     pub(super) unsafe extern "C" fn key(_: usize, _: u8) {}
     pub(super) unsafe extern "C" fn inject(_: usize, _: u8, _: bool) -> bool {
         false
@@ -283,7 +351,14 @@ mod unsupported {
     pub(super) unsafe extern "C" fn name_of(_: usize, _: u64, _: *mut u8, _: usize) -> usize {
         0
     }
-    pub(super) unsafe extern "C" fn find_all(_: usize, _: usize, _: usize, _: Utf8, _: *mut usize, _: usize) -> usize {
+    pub(super) unsafe extern "C" fn find_all(
+        _: usize,
+        _: usize,
+        _: usize,
+        _: Utf8,
+        _: *mut usize,
+        _: usize,
+    ) -> usize {
         0
     }
 }
@@ -291,7 +366,12 @@ mod unsupported {
 impl FibersApi {
     /// A table whose calls all refuse; hosts fill the real one.
     pub fn unsupported(ctx: usize) -> Self {
-        Self { ctx, spawn: unsupported::spawn, cancel: unsupported::ctx_u64_false, wait: unsupported::wait }
+        Self {
+            ctx,
+            spawn: unsupported::spawn,
+            cancel: unsupported::ctx_u64_false,
+            wait: unsupported::wait,
+        }
     }
 }
 
@@ -331,6 +411,11 @@ impl InputExtApi {
 impl NativesExtApi {
     /// A table whose calls all refuse; hosts fill the real one.
     pub fn unsupported(ctx: usize) -> Self {
-        Self { ctx, count: unsupported::count, name_of: unsupported::name_of, find_pattern_all: unsupported::find_all }
+        Self {
+            ctx,
+            count: unsupported::count,
+            name_of: unsupported::name_of,
+            find_pattern_all: unsupported::find_all,
+        }
     }
 }

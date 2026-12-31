@@ -1,7 +1,7 @@
 name = "FlyLikeV"
 version = "1.1.0"
-author = "FlyLikeV"
-description = "Disables PengVIn's Numpad camera control and replaces it with classic GTA V aircraft controls (Numpad 8/5/4/6 pitch & roll, W/S throttle, A/D yaw)."
+author = "Tronax"
+description = "Disables PengVIn's Numpad camera look and maps classic Numpad 8/5/4/6 + WASD aircraft flight controls with automatic ground steering for planes."
 library = "libfly_like_v.so"
 abi = "1.2"
-enabled = true
+enabled = false

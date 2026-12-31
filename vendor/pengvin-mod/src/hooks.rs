@@ -343,13 +343,7 @@ impl Memory {
     /// Any bit pattern written by the title must be a valid inhabitant of `T`.
     pub unsafe fn read_val<T: Copy>(&self, addr: usize) -> Option<T> {
         let mut slot = MaybeUninit::<T>::uninit();
-        let ok = unsafe {
-            (self.api.read)(
-                addr,
-                slot.as_mut_ptr().cast::<u8>(),
-                size_of::<T>(),
-            )
-        };
+        let ok = unsafe { (self.api.read)(addr, slot.as_mut_ptr().cast::<u8>(), size_of::<T>()) };
         ok.then(|| unsafe { slot.assume_init() })
     }
 
@@ -467,9 +461,8 @@ impl MemoryExt {
     pub unsafe fn run_guarded_raw(&self, func: GuardedFn, arg: usize) -> Result<(), (u32, usize)> {
         let mut sig = 0u32;
         let mut addr = 0usize;
-        let ok = unsafe {
-            (self.api.run_guarded)(self.api.ctx, func, arg, &raw mut sig, &raw mut addr)
-        };
+        let ok =
+            unsafe { (self.api.run_guarded)(self.api.ctx, func, arg, &raw mut sig, &raw mut addr) };
         if ok { Ok(()) } else { Err((sig, addr)) }
     }
 

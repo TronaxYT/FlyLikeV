@@ -12,7 +12,8 @@ pub struct KeyboardApi {
     pub ctx: usize,
     /// The text the layout types for `vk` with `MOD_*` held: its full UTF-8 length, writing at most
     /// `cap` bytes (no NUL); 0 for none or a dead key.
-    pub key_text: unsafe extern "C" fn(ctx: usize, vk: u8, modifiers: u8, out: *mut u8, cap: usize) -> usize,
+    pub key_text:
+        unsafe extern "C" fn(ctx: usize, vk: u8, modifiers: u8, out: *mut u8, cap: usize) -> usize,
     /// `MapVirtualKey(vk, MAPVK_VK_TO_VSC_EX)`; 0 for none.
     pub scan_code: unsafe extern "C" fn(ctx: usize, vk: u8) -> u32,
     /// `WINDOW_*` of the title's window.
@@ -31,6 +32,11 @@ impl KeyboardApi {
         unsafe extern "C" fn window_state(_: usize) -> u32 {
             0
         }
-        Self { ctx, key_text, scan_code, window_state }
+        Self {
+            ctx,
+            key_text,
+            scan_code,
+            window_state,
+        }
     }
 }

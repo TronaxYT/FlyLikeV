@@ -4,7 +4,7 @@ version = "1.1.0"
 edition = "2024"
 license = "MIT"
 publish = false
-description = "Native PengVIn mod for GTA VI: disables Numpad camera control and maps GTA V-style aircraft controls to Numpad 8/5/4/6 + WASD."
+description = "Native PengVIn mod: disables Numpad camera look and maps classic Numpad 8/5/4/6 + WASD aircraft flight controls."
 
 [lib]
 crate-type = ["cdylib", "rlib"]
@@ -16,5 +16,10 @@ pengvin-mod = { path = "vendor/pengvin-mod" }
 lto = "thin"
 codegen-units = 1
 strip = "debuginfo"
+
+[profile.quick]
+inherits = "release"
+lto = "off"
+incremental = true
 
 [workspace]
