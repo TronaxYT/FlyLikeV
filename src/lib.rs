@@ -4,7 +4,7 @@
 //! 2. When piloting a plane or helicopter, remaps aircraft controls to the classic
 //!    GTA V PC layout:
 //!    - `W` / `S`:        Throttle up / down (pass-through)
-//!    - `A` / `D`:        Yaw left / right (rudder / tail rotor)
+//!    - `A` / `D`: Yaw left / right in the air and in helicopters; nosewheel / water steering on plane runways
 //!    - `Numpad 8` / `5`: Pitch forward (nose down) / Pitch back (nose up)
 //!    - `Numpad 4` / `6`: Roll left / Roll right
 
@@ -14,7 +14,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
-use logic::{Context, Controller, Settings};
+use logic::{AirborneTracker, AircraftKind, Context, Controller, Settings};
 use pengvin_mod::actions::{ActionId, KeyChord};
 use pengvin_mod::config::ConfigId;
 use pengvin_mod::{Host, LogLevel, NativeMod, declare_mod};
@@ -27,6 +27,8 @@ mod natives {
     pub const GET_ENTITY_MODEL: u64 = 0x6DEF_2C9A_2589_560C;
     pub const IS_THIS_MODEL_A_HELI: u64 = 0x6241_EB3F_464A_92E9;
     pub const IS_THIS_MODEL_A_PLANE: u64 = 0x5350_7852_9427_C5E3;
+    pub const IS_ENTITY_IN_AIR: u64 = 0xB68D_FF49_7791_C813;
+    pub const IS_ENTITY_IN_WATER: u64 = 0x53BB_98DC_221A_3EDA;
     pub const GET_PAUSE_STATE_FLAGS: u64 = 0x720E_1FEE_B8C2_F549;
     pub const IS_CUTSCENE_PLAYING: u64 = 0x5729_0336_25ED_A6F2;
 
@@ -34,13 +36,16 @@ mod natives {
 }
 
 /// Re-query the player's vehicle/seat every N frames (matches PengVIn's own `vehicle_seat`).
+/// Airborne state for planes is queried every frame for instant touchdown/takeoff response.
 const VEHICLE_POLL_EVERY: u32 = 4;
 
 #[derive(Default)]
 struct CachedAircraft {
     last_frame: u32,
     has_sample: bool,
-    piloting_aircraft: bool,
+    kind: AircraftKind,
+    vehicle: [u64; 2],
+    airborne: AirborneTracker,
 }
 
 #[derive(Default)]
@@ -55,6 +60,8 @@ struct FlyLikeV {
     cfg_ids: ConfigIds,
     natives_checked: AtomicBool,
     natives_ok: AtomicBool,
+    has_in_air_native: AtomicBool,
+    has_in_water_native: AtomicBool,
     was_flying: AtomicBool,
 }
 
@@ -92,65 +99,118 @@ impl FlyLikeV {
                 all_ok = false;
             }
         }
+        let has_in_air = n.exists(natives::IS_ENTITY_IN_AIR);
+        if !has_in_air {
+            self.host.log(
+                LogLevel::Warn,
+                "native IS_ENTITY_IN_AIR not found; plane ground-steering detection disabled",
+            );
+        }
+        self.has_in_air_native.store(has_in_air, Ordering::Release);
+        self.has_in_water_native
+            .store(n.exists(natives::IS_ENTITY_IN_WATER), Ordering::Release);
         self.natives_ok.store(all_ok, Ordering::Release);
         self.natives_checked.store(true, Ordering::Release);
         all_ok
     }
 
-    /// Queries whether the player is currently in the pilot seat (`-1`) of a plane or helicopter.
-    fn poll_piloting_aircraft(&self, frame: u32, player_ready: bool) -> bool {
+    /// Queries what kind of aircraft the player is currently piloting (`-1` seat) and whether a
+    /// plane is currently airborne (vs. taxiing on the ground or water).
+    fn poll_aircraft(&self, frame: u32, dt: f64, player_ready: bool) -> (AircraftKind, bool) {
         if !player_ready || !self.check_natives_once() {
-            return false;
+            return (AircraftKind::None, false);
         }
         let mut cache = self
             .vehicle_cache
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
-        if cache.has_sample && frame.wrapping_sub(cache.last_frame) < VEHICLE_POLL_EVERY {
-            return cache.piloting_aircraft;
-        }
-        cache.last_frame = frame;
-        cache.has_sample = true;
-
         let n = self.host.natives();
-        // SAFETY: `tick` runs on the title's script thread and every native hash is verified above.
-        let piloting = unsafe {
-            let Some(ped) = n.call::<2>(natives::PLAYER_PED_ID, &[]) else {
-                cache.piloting_aircraft = false;
-                return false;
-            };
-            if ped[0] == 0 {
-                false
-            } else if let Some(veh) =
-                n.call::<2>(natives::GET_VEHICLE_PED_IS_USING, &[ped[0], ped[1], 0])
-                && veh[0] != 0
-            {
-                let is_driver = n
-                    .call::<2>(
-                        natives::GET_PED_IN_VEHICLE_SEAT,
-                        &[veh[0], veh[1], natives::DRIVER_SEAT],
-                    )
-                    .is_some_and(|driver| driver == ped);
-                if is_driver
-                    && let Some([model]) = n.call::<1>(natives::GET_ENTITY_MODEL, &[veh[0], veh[1]])
-                    && model != 0
+
+        if !cache.has_sample || frame.wrapping_sub(cache.last_frame) >= VEHICLE_POLL_EVERY {
+            cache.last_frame = frame;
+            cache.has_sample = true;
+
+            // SAFETY: `tick` runs on the title's script thread and every native hash is verified above.
+            let (kind, veh) = unsafe {
+                let Some(ped) = n.call::<2>(natives::PLAYER_PED_ID, &[]) else {
+                    cache.kind = AircraftKind::None;
+                    cache.vehicle = [0, 0];
+                    cache.airborne.reset();
+                    return (AircraftKind::None, false);
+                };
+                if ped[0] == 0 {
+                    (AircraftKind::None, [0, 0])
+                } else if let Some(veh) =
+                    n.call::<2>(natives::GET_VEHICLE_PED_IS_USING, &[ped[0], ped[1], 0])
+                    && veh[0] != 0
                 {
-                    let is_heli = n
-                        .call::<1>(natives::IS_THIS_MODEL_A_HELI, &[model])
-                        .is_some_and(|[v]| v as u32 != 0);
-                    let is_plane = !is_heli
-                        && n.call::<1>(natives::IS_THIS_MODEL_A_PLANE, &[model])
+                    let is_driver = n
+                        .call::<2>(
+                            natives::GET_PED_IN_VEHICLE_SEAT,
+                            &[veh[0], veh[1], natives::DRIVER_SEAT],
+                        )
+                        .is_some_and(|driver| driver == ped);
+                    if is_driver
+                        && let Some([model]) =
+                            n.call::<1>(natives::GET_ENTITY_MODEL, &[veh[0], veh[1]])
+                        && model != 0
+                    {
+                        let is_heli = n
+                            .call::<1>(natives::IS_THIS_MODEL_A_HELI, &[model])
                             .is_some_and(|[v]| v as u32 != 0);
-                    is_heli || is_plane
+                        if is_heli {
+                            (AircraftKind::Heli, veh)
+                        } else {
+                            let is_plane = n
+                                .call::<1>(natives::IS_THIS_MODEL_A_PLANE, &[model])
+                                .is_some_and(|[v]| v as u32 != 0);
+                            if is_plane {
+                                (AircraftKind::Plane, veh)
+                            } else {
+                                (AircraftKind::None, [0, 0])
+                            }
+                        }
+                    } else {
+                        (AircraftKind::None, [0, 0])
+                    }
                 } else {
-                    false
+                    (AircraftKind::None, [0, 0])
                 }
-            } else {
-                false
+            };
+
+            if veh != cache.vehicle || kind != cache.kind {
+                cache.airborne.reset();
+            }
+            cache.kind = kind;
+            cache.vehicle = veh;
+        }
+
+        let raw_airborne = match cache.kind {
+            AircraftKind::None => false,
+            AircraftKind::Heli => true,
+            AircraftKind::Plane => {
+                if cache.vehicle[0] != 0 && self.has_in_air_native.load(Ordering::Acquire) {
+                    // SAFETY: script thread; `cache.vehicle` is the current plane handle.
+                    unsafe {
+                        let in_air = n
+                            .call::<1>(natives::IS_ENTITY_IN_AIR, &cache.vehicle)
+                            .is_some_and(|[v]| (v & 1) == 1);
+                        let in_water = in_air
+                            && self.has_in_water_native.load(Ordering::Acquire)
+                            && n.call::<1>(natives::IS_ENTITY_IN_WATER, &cache.vehicle)
+                                .is_some_and(|[v]| (v & 1) == 1);
+                        in_air && !in_water
+                    }
+                } else {
+                    // Fallback if IS_ENTITY_IN_AIR is unavailable: keep yaw active.
+                    true
+                }
             }
         };
-        cache.piloting_aircraft = piloting;
-        piloting
+
+        let kind = cache.kind;
+        let airborne = cache.airborne.update(kind, raw_airborne, dt);
+        (kind, airborne)
     }
 
     fn is_paused(&self) -> bool {
@@ -197,6 +257,8 @@ impl NativeMod for FlyLikeV {
             cfg_ids: ConfigIds::default(),
             natives_checked: AtomicBool::new(false),
             natives_ok: AtomicBool::new(false),
+            has_in_air_native: AtomicBool::new(false),
+            has_in_water_native: AtomicBool::new(false),
             was_flying: AtomicBool::new(false),
         })
     }
@@ -267,6 +329,18 @@ impl NativeMod for FlyLikeV {
             .ok_or_else(|| "failed to register 'wasd_yaw' setting".to_owned())?;
         settings.wasd_yaw = cfg.get_bool(wasd_yaw_id);
 
+        let ground_steer_id = cfg
+            .register_bool(
+                "plane_ground_steer",
+                "Steer planes on ground with A/D",
+                "Uses A and D to steer planes on the runway/water, then automatically switches A/D to rudder yaw once airborne.",
+                settings.plane_ground_steer,
+                Some(on_plane_ground_steer_change),
+                user,
+            )
+            .ok_or_else(|| "failed to register 'plane_ground_steer' setting".to_owned())?;
+        settings.plane_ground_steer = cfg.get_bool(ground_steer_id);
+
         let invert_pitch_id = cfg
             .register_bool(
                 "invert_pitch",
@@ -315,20 +389,21 @@ impl NativeMod for FlyLikeV {
         Ok(())
     }
 
-    fn tick(&self, frame: u32, _dt: f64, player_ready: bool) {
+    fn tick(&self, frame: u32, dt: f64, player_ready: bool) {
         let paused = self.is_paused();
         let in_cutscene = self.is_cutscene_playing();
         let window_focused = self.host.input().window_focused();
         let mod_focus_held = self.host.input_ext().focus_held();
-        let piloting_aircraft = if !paused && !in_cutscene && window_focused && !mod_focus_held {
-            self.poll_piloting_aircraft(frame, player_ready)
+        let (aircraft, airborne) = if !paused && !in_cutscene && window_focused && !mod_focus_held {
+            self.poll_aircraft(frame, dt, player_ready)
         } else {
-            false
+            (AircraftKind::None, false)
         };
 
         let ctx = Context {
             player_ready,
-            piloting_aircraft,
+            aircraft,
+            airborne,
             paused,
             in_cutscene,
             window_focused,
@@ -340,8 +415,9 @@ impl NativeMod for FlyLikeV {
             let (block, block_len) = ctrl.update_context(ctx, |vk, down| self.emit_key(vk, down));
             let s = ctrl.settings();
             let entered = if !paused && !in_cutscene && window_focused && !mod_focus_held {
-                let prev = self.was_flying.swap(piloting_aircraft, Ordering::AcqRel);
-                s.enabled && piloting_aircraft && !prev
+                let piloting = aircraft.is_aircraft();
+                let prev = self.was_flying.swap(piloting, Ordering::AcqRel);
+                s.enabled && piloting && !prev
             } else {
                 false
             };
@@ -446,12 +522,24 @@ unsafe extern "C" fn on_wasd_yaw_change(user: usize, _id: ConfigId, value: bool)
     unsafe { with_mod(user, |m| m.update_setting(|s| s.wasd_yaw = value)) };
 }
 
+unsafe extern "C" fn on_plane_ground_steer_change(user: usize, _id: ConfigId, value: bool) {
+    unsafe {
+        with_mod(user, |m| {
+            m.update_setting(|s| s.plane_ground_steer = value)
+        })
+    };
+}
+
 unsafe extern "C" fn on_invert_pitch_change(user: usize, _id: ConfigId, value: bool) {
     unsafe { with_mod(user, |m| m.update_setting(|s| s.invert_pitch = value)) };
 }
 
 unsafe extern "C" fn on_numpad2_pitch_up_change(user: usize, _id: ConfigId, value: bool) {
-    unsafe { with_mod(user, |m| m.update_setting(|s| s.numpad2_pitch_up = value)) };
+    unsafe {
+        with_mod(user, |m| {
+            m.update_setting(|s| s.numpad2_pitch_up = value)
+        })
+    };
 }
 
 unsafe extern "C" fn on_aircraft_toast_change(user: usize, _id: ConfigId, value: bool) {

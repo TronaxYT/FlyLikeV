@@ -1,8 +1,8 @@
 //! Pure state machine for FlyLikeV.
 //!
 //! Kept free of host FFI calls so every input transition, aircraft-entry/exit edge,
-//! menu transition, opposing-key cancellation, and live setting toggle can be exhaustively
-//! unit-tested without running the game.
+//! plane ground-vs-air steering transition, menu transition, opposing-key cancellation,
+//! and live setting toggle can be exhaustively unit-tested without running the game.
 
 use pengvin_mod::input::{
     VK_A, VK_C, VK_D, VK_LCONTROL, VK_LSHIFT, VK_NUMPAD2, VK_NUMPAD4, VK_NUMPAD5, VK_NUMPAD6,
@@ -17,8 +17,8 @@ pub const NUMPAD_CAMERA_KEYS: [u8; 5] = [
 /// PengVIn RICO virtual keys that drive aircraft flight axes/buttons:
 /// - `VK_LCONTROL` (`Ctrl`):  `INPUT_VEH_PLANE_PITCH_DOWN_ONLY` / `INPUT_VEH_FLY_PITCH_DOWN_ONLY`
 /// - `VK_LSHIFT`   (`Shift`): `INPUT_VEH_PLANE_PITCH_UP_ONLY` / `INPUT_VEH_FLY_PITCH_UP_ONLY`
-/// - `VK_A`        (`A`):     `INPUT_VEH_PLANE_ROLL_LEFT_ONLY` / `INPUT_VEH_FLY_ROLL_LEFT_ONLY`
-/// - `VK_D`        (`D`):     `INPUT_VEH_PLANE_ROLL_RIGHT_ONLY` / `INPUT_VEH_FLY_ROLL_RIGHT_ONLY`
+/// - `VK_A`        (`A`):     `INPUT_VEH_PLANE_ROLL_LEFT_ONLY` / `INPUT_VEH_FLY_ROLL_LEFT_ONLY` (also plane nosewheel steer left)
+/// - `VK_D`        (`D`):     `INPUT_VEH_PLANE_ROLL_RIGHT_ONLY` / `INPUT_VEH_FLY_ROLL_RIGHT_ONLY` (also plane nosewheel steer right)
 /// - `VK_Z`        (`Z@`):    `INPUT_VEH_PLANE_YAW_LEFT` / `INPUT_VEH_FLY_YAW_LEFT` (pad LB)
 /// - `VK_C`        (`C@`):    `INPUT_VEH_PLANE_YAW_RIGHT` / `INPUT_VEH_FLY_YAW_RIGHT` (pad RB)
 ///
@@ -40,6 +40,92 @@ pub const OUTPUT_VKS: [u8; 6] = [
     OUT_YAW_RIGHT,
 ];
 
+/// Debounce duration before switching a plane from ground steering to airborne rudder yaw
+/// so tiny runway bumps while taxiing never cause a yaw flicker. Switching back to ground
+/// steering on touchdown is immediate (0 ms).
+pub const TAKEOFF_DEBOUNCE_SECS: f64 = 0.10;
+
+/// Kind of aircraft the player is currently piloting (driver seat `-1`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum AircraftKind {
+    #[default]
+    None,
+    /// Helicopter: A/D always drives tail-rotor yaw (Z/C), Numpad 4/6 drives roll (A/D).
+    Heli,
+    /// Plane: on ground/water A/D steers the nosewheel/water rudder (A/D);
+    /// in the air A/D controls rudder yaw (Z/C) and Numpad 4/6 controls roll (A/D).
+    Plane,
+}
+
+impl AircraftKind {
+    pub const fn is_aircraft(self) -> bool {
+        !matches!(self, Self::None)
+    }
+}
+
+/// Frame-rate-independent hysteresis tracker for plane ground vs. airborne state.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct AirborneTracker {
+    was_plane: bool,
+    airborne: bool,
+    air_elapsed_s: f64,
+}
+
+impl AirborneTracker {
+    pub const fn new() -> Self {
+        Self {
+            was_plane: false,
+            airborne: false,
+            air_elapsed_s: 0.0,
+        }
+    }
+
+    pub const fn is_airborne(&self) -> bool {
+        self.airborne
+    }
+
+    /// Updates airborne state for the current tick.
+    ///
+    /// - Non-plane aircraft reset the tracker and report `true` (helicopters always use yaw).
+    /// - Entering a plane that is already airborne reports `true` immediately.
+    /// - Touchdown (`raw_airborne == false`) switches to grounded immediately (0 ms delay).
+    /// - Liftoff (`raw_airborne == true` while grounded) waits [`TAKEOFF_DEBOUNCE_SECS`] to
+    ///   ignore brief runway bumps.
+    pub fn update(&mut self, kind: AircraftKind, raw_airborne: bool, dt: f64) -> bool {
+        if kind != AircraftKind::Plane {
+            self.was_plane = false;
+            self.airborne = kind == AircraftKind::Heli;
+            self.air_elapsed_s = 0.0;
+            return self.airborne;
+        }
+        if !self.was_plane {
+            self.was_plane = true;
+            self.airborne = raw_airborne;
+            self.air_elapsed_s = 0.0;
+            return self.airborne;
+        }
+        if !raw_airborne {
+            self.airborne = false;
+            self.air_elapsed_s = 0.0;
+        } else if !self.airborne {
+            let step = if dt.is_finite() && dt > 0.0 {
+                dt.min(0.25)
+            } else {
+                0.0
+            };
+            self.air_elapsed_s += step;
+            if self.air_elapsed_s >= TAKEOFF_DEBOUNCE_SECS {
+                self.airborne = true;
+            }
+        }
+        self.airborne
+    }
+
+    pub fn reset(&mut self) {
+        *self = Self::new();
+    }
+}
+
 /// Live user settings exposed in `Pause → Settings → PengVIn → Mods → FlyLikeV`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Settings {
@@ -53,6 +139,9 @@ pub struct Settings {
     pub numpad_flight: bool,
     /// Remap A/D from roll to rudder/tail-rotor yaw when piloting aircraft (GTA V layout).
     pub wasd_yaw: bool,
+    /// Use A/D for nosewheel/water steering while a plane is on the ground or water,
+    /// automatically switching A/D to rudder yaw once airborne.
+    pub plane_ground_steer: bool,
     /// Invert Numpad 8 / Numpad 5 pitch direction (off = GTA V default: Num8 nose down, Num5 nose up).
     pub invert_pitch: bool,
     /// Also treat Numpad 2 as pitch back / nose up in addition to Numpad 5.
@@ -69,6 +158,7 @@ impl Default for Settings {
             allow_numpad_in_menus: false,
             numpad_flight: true,
             wasd_yaw: true,
+            plane_ground_steer: true,
             invert_pitch: false,
             numpad2_pitch_up: false,
             aircraft_toast: false,
@@ -80,7 +170,9 @@ impl Default for Settings {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Context {
     pub player_ready: bool,
-    pub piloting_aircraft: bool,
+    pub aircraft: AircraftKind,
+    /// True when the aircraft is airborne (always treated as true for helicopters).
+    pub airborne: bool,
     pub paused: bool,
     pub in_cutscene: bool,
     pub window_focused: bool,
@@ -91,7 +183,7 @@ impl Context {
     /// True when the player is actively piloting an aircraft in live gameplay.
     pub const fn flight_active(self) -> bool {
         self.player_ready
-            && self.piloting_aircraft
+            && self.aircraft.is_aircraft()
             && !self.paused
             && !self.in_cutscene
             && self.window_focused
@@ -188,7 +280,8 @@ impl Controller {
             settings,
             context: Context {
                 player_ready: false,
-                piloting_aircraft: false,
+                aircraft: AircraftKind::None,
+                airborne: false,
                 paused: false,
                 in_cutscene: false,
                 window_focused: true,
@@ -240,9 +333,19 @@ impl Controller {
         !(self.context.paused && self.settings.allow_numpad_in_menus)
     }
 
-    /// True if physical A/D should be remapped from roll to yaw right now.
-    pub const fn should_remap_wasd_yaw(&self) -> bool {
+    /// True if physical A/D should be owned by FlyLikeV right now (either mapped to yaw in the
+    /// air / in helicopters, or managed as nosewheel steering while a plane is on the ground so
+    /// takeoff and touchdown transitions stay completely seamless).
+    pub const fn should_capture_ad(&self) -> bool {
         self.settings.enabled && self.settings.wasd_yaw && self.context.flight_active()
+    }
+
+    /// True when A/D should steer a grounded plane on the runway/water (Left Stick X)
+    /// instead of driving the air rudder (LB/RB).
+    pub const fn is_plane_ground_steering(&self) -> bool {
+        self.settings.plane_ground_steer
+            && matches!(self.context.aircraft, AircraftKind::Plane)
+            && !self.context.airborne
     }
 
     /// Computes the synthetic keys that should currently be held down in PengVIn.
@@ -258,32 +361,42 @@ impl Controller {
             };
         }
 
-        let (pitch_down, pitch_up, roll_left, roll_right) = if self.settings.numpad_flight {
-            let raw_down = self.physical.num8;
-            let raw_up = self.physical.num5
-                || (self.settings.numpad2_pitch_up && self.physical.num2);
-            let (down, up) = if self.settings.invert_pitch {
-                (raw_up, raw_down)
+        let (pitch_down, pitch_up, numpad_roll_left, numpad_roll_right) =
+            if self.settings.numpad_flight {
+                let raw_down = self.physical.num8;
+                let raw_up = self.physical.num5
+                    || (self.settings.numpad2_pitch_up && self.physical.num2);
+                let (down, up) = if self.settings.invert_pitch {
+                    (raw_up, raw_down)
+                } else {
+                    (raw_down, raw_up)
+                };
+                (
+                    down && !up,
+                    up && !down,
+                    self.physical.num4 && !self.physical.num6,
+                    self.physical.num6 && !self.physical.num4,
+                )
             } else {
-                (raw_down, raw_up)
+                (false, false, false, false)
             };
-            (
-                down && !up,
-                up && !down,
-                self.physical.num4 && !self.physical.num6,
-                self.physical.num6 && !self.physical.num4,
-            )
-        } else {
-            (false, false, false, false)
-        };
 
-        let (yaw_left, yaw_right) = if self.settings.wasd_yaw {
-            (
-                self.physical.a && !self.physical.d,
-                self.physical.d && !self.physical.a,
-            )
+        let ad_left = self.physical.a && !self.physical.d;
+        let ad_right = self.physical.d && !self.physical.a;
+
+        let (roll_left, roll_right, yaw_left, yaw_right) = if self.settings.wasd_yaw {
+            if self.is_plane_ground_steering() {
+                // Plane on ground/water: A/D steers nosewheel/water rudder via Left Stick X,
+                // seamlessly switching to Z/C rudder yaw as soon as the plane lifts off.
+                let left = numpad_roll_left || ad_left;
+                let right = numpad_roll_right || ad_right;
+                (left && !right, right && !left, false, false)
+            } else {
+                // Plane in air or helicopter: Numpad 4/6 rolls (A/D), A/D yaws (Z/C).
+                (numpad_roll_left, numpad_roll_right, ad_left, ad_right)
+            }
         } else {
-            (false, false)
+            (numpad_roll_left, numpad_roll_right, false, false)
         };
 
         InjectedKeys {
@@ -334,7 +447,7 @@ impl Controller {
             return self.should_block_numpad_camera();
         }
         if matches!(vk, VK_A | VK_D) {
-            return self.should_remap_wasd_yaw();
+            return self.should_capture_ad();
         }
         false
     }
@@ -360,7 +473,7 @@ impl Controller {
                 len += 1;
             }
         }
-        if self.should_remap_wasd_yaw() {
+        if self.should_capture_ad() {
             block[len] = VK_A;
             len += 1;
             block[len] = VK_D;
@@ -401,10 +514,11 @@ pub const fn is_numpad_camera_key(vk: u8) -> bool {
 mod tests {
     use super::*;
 
-    fn flying_ctx() -> Context {
+    fn flying_plane_ctx() -> Context {
         Context {
             player_ready: true,
-            piloting_aircraft: true,
+            aircraft: AircraftKind::Plane,
+            airborne: true,
             paused: false,
             in_cutscene: false,
             window_focused: true,
@@ -412,10 +526,26 @@ mod tests {
         }
     }
 
+    fn grounded_plane_ctx() -> Context {
+        Context {
+            airborne: false,
+            ..flying_plane_ctx()
+        }
+    }
+
+    fn grounded_heli_ctx() -> Context {
+        Context {
+            aircraft: AircraftKind::Heli,
+            airborne: false,
+            ..flying_plane_ctx()
+        }
+    }
+
     fn on_foot_ctx() -> Context {
         Context {
             player_ready: true,
-            piloting_aircraft: false,
+            aircraft: AircraftKind::None,
+            airborne: false,
             paused: false,
             in_cutscene: false,
             window_focused: true,
@@ -464,18 +594,18 @@ mod tests {
     }
 
     #[test]
-    fn maps_gtav_aircraft_controls_on_numpad_and_ad() {
+    fn maps_gtav_aircraft_controls_in_airborne_plane() {
         let mut ctrl = Controller::new(Settings::default());
         let mut emitted = Vec::new();
-        ctrl.update_context(flying_ctx(), |k, d| {
+        ctrl.update_context(flying_plane_ctx(), |k, d| {
             emitted.push((k, d));
             true
         });
         assert!(emitted.is_empty());
 
         let cases = [
-            (VK_NUMPAD8, OUT_PITCH_DOWN), // Nose down / helicopter forward
-            (VK_NUMPAD5, OUT_PITCH_UP),   // Nose up / helicopter back
+            (VK_NUMPAD8, OUT_PITCH_DOWN), // Nose down
+            (VK_NUMPAD5, OUT_PITCH_UP),   // Nose up
             (VK_NUMPAD4, OUT_ROLL_LEFT),  // Roll left
             (VK_NUMPAD6, OUT_ROLL_RIGHT), // Roll right
             (VK_A, OUT_YAW_LEFT),         // Yaw left (Z@)
@@ -501,10 +631,81 @@ mod tests {
     }
 
     #[test]
+    fn plane_steers_with_ad_on_ground_and_switches_to_yaw_on_takeoff_and_back_on_landing() {
+        let mut ctrl = Controller::new(Settings::default());
+        let mut emitted = Vec::new();
+        ctrl.update_context(grounded_plane_ctx(), |k, d| {
+            emitted.push((k, d));
+            true
+        });
+
+        // On runway: A steers left via Left Stick X (VK_A), NOT Z rudder; Numpad 5 still pitches up for takeoff!
+        assert!(ctrl.handle_key(VK_A, true, |k, d| { emitted.push((k, d)); true }));
+        assert!(ctrl.handle_key(VK_NUMPAD5, true, |k, d| { emitted.push((k, d)); true }));
+        assert_eq!(emitted, vec![(OUT_ROLL_LEFT, true), (OUT_PITCH_UP, true)]);
+
+        // Plane lifts off while A and Numpad 5 are still held:
+        // VK_A (ground steer) releases and VK_Z (air rudder yaw) engages cleanly; pitch stays held!
+        emitted.clear();
+        ctrl.update_context(flying_plane_ctx(), |k, d| { emitted.push((k, d)); true });
+        assert_eq!(emitted, vec![(OUT_ROLL_LEFT, false), (OUT_YAW_LEFT, true)]);
+        assert!(ctrl.injected().pitch_up);
+        assert!(ctrl.injected().yaw_left);
+        assert!(!ctrl.injected().roll_left);
+
+        // Now in the air, Numpad 4 rolls independently while A yaws!
+        emitted.clear();
+        ctrl.handle_key(VK_NUMPAD4, true, |k, d| { emitted.push((k, d)); true });
+        assert_eq!(emitted, vec![(OUT_ROLL_LEFT, true)]);
+
+        // Plane touches down on landing while A is held (Numpad 4 released first):
+        ctrl.handle_key(VK_NUMPAD4, false, |_, _| true);
+        emitted.clear();
+        ctrl.update_context(grounded_plane_ctx(), |k, d| { emitted.push((k, d)); true });
+        assert_eq!(emitted, vec![(OUT_YAW_LEFT, false), (OUT_ROLL_LEFT, true)]);
+    }
+
+    #[test]
+    fn helicopter_always_uses_ad_for_tail_rotor_yaw_even_on_helipad() {
+        let mut ctrl = Controller::new(Settings::default());
+        let mut emitted = Vec::new();
+        ctrl.update_context(grounded_heli_ctx(), |k, d| {
+            emitted.push((k, d));
+            true
+        });
+
+        assert!(ctrl.handle_key(VK_A, true, |k, d| { emitted.push((k, d)); true }));
+        assert!(ctrl.handle_key(VK_NUMPAD4, true, |k, d| { emitted.push((k, d)); true }));
+        assert_eq!(emitted, vec![(OUT_YAW_LEFT, true), (OUT_ROLL_LEFT, true)]);
+    }
+
+    #[test]
+    fn airborne_tracker_debounces_runway_bumps_but_lands_immediately() {
+        let mut tracker = AirborneTracker::new();
+
+        // Start grounded on runway.
+        assert!(!tracker.update(AircraftKind::Plane, false, 0.016));
+        // Brief 2-frame bump (32 ms < 100 ms): stays grounded.
+        assert!(!tracker.update(AircraftKind::Plane, true, 0.016));
+        assert!(!tracker.update(AircraftKind::Plane, true, 0.016));
+        // Back on wheels: timer resets.
+        assert!(!tracker.update(AircraftKind::Plane, false, 0.016));
+        // Real liftoff: crosses 100 ms -> airborne!
+        assert!(!tracker.update(AircraftKind::Plane, true, 0.05));
+        assert!(tracker.update(AircraftKind::Plane, true, 0.06));
+        // Touchdown: immediately grounded (0 ms).
+        assert!(!tracker.update(AircraftKind::Plane, false, 0.016));
+
+        // Entering a plane already mid-air switches immediately without debounce.
+        tracker.reset();
+        assert!(tracker.update(AircraftKind::Plane, true, 0.016));
+    }
+
+    #[test]
     fn supports_simultaneous_yaw_roll_and_pitch_without_conflict() {
         let mut ctrl = Controller::new(Settings::default());
         let mut emitted = Vec::new();
-        ctrl.update_context(flying_ctx(), |k, d| {
+        ctrl.update_context(flying_plane_ctx(), |k, d| {
             emitted.push((k, d));
             true
         });
@@ -535,7 +736,7 @@ mod tests {
     fn cancels_opposing_keys_and_recovers_on_release() {
         let mut ctrl = Controller::new(Settings::default());
         let mut emitted = Vec::new();
-        ctrl.update_context(flying_ctx(), |k, d| { emitted.push((k, d)); true });
+        ctrl.update_context(flying_plane_ctx(), |k, d| { emitted.push((k, d)); true });
 
         // Hold Num8 (pitch down), then press Num5 (pitch up): cancels to neutral.
         ctrl.handle_key(VK_NUMPAD8, true, |k, d| { emitted.push((k, d)); true });
@@ -556,7 +757,7 @@ mod tests {
     fn releases_all_injected_keys_on_pause_exit_or_focus_loss() {
         let mut ctrl = Controller::new(Settings::default());
         let mut emitted = Vec::new();
-        ctrl.update_context(flying_ctx(), |k, d| { emitted.push((k, d)); true });
+        ctrl.update_context(flying_plane_ctx(), |k, d| { emitted.push((k, d)); true });
 
         ctrl.handle_key(VK_A, true, |k, d| { emitted.push((k, d)); true });
         ctrl.handle_key(VK_NUMPAD5, true, |k, d| { emitted.push((k, d)); true });
@@ -564,7 +765,7 @@ mod tests {
 
         // Open pause menu: all injected keys must release immediately.
         emitted.clear();
-        let paused = Context { paused: true, ..flying_ctx() };
+        let paused = Context { paused: true, ..flying_plane_ctx() };
         let (blocked, len) = ctrl.update_context(paused, |k, d| { emitted.push((k, d)); true });
         assert_eq!(emitted, vec![(OUT_PITCH_UP, false), (OUT_YAW_LEFT, false)]);
         assert!(!ctrl.injected().any());
@@ -573,10 +774,10 @@ mod tests {
         assert!(!blocked[..len].contains(&VK_D));
 
         // Focus loss also clears tracked physical state so returning doesn't get stuck.
-        let unfocused = Context { window_focused: false, ..flying_ctx() };
+        let unfocused = Context { window_focused: false, ..flying_plane_ctx() };
         ctrl.update_context(unfocused, |_, _| true);
         emitted.clear();
-        ctrl.update_context(flying_ctx(), |k, d| { emitted.push((k, d)); true });
+        ctrl.update_context(flying_plane_ctx(), |k, d| { emitted.push((k, d)); true });
         assert!(emitted.is_empty());
     }
 
@@ -590,7 +791,7 @@ mod tests {
         };
         let mut ctrl = Controller::new(settings);
         let mut emitted = Vec::new();
-        ctrl.update_context(flying_ctx(), |k, d| { emitted.push((k, d)); true });
+        ctrl.update_context(flying_plane_ctx(), |k, d| { emitted.push((k, d)); true });
 
         // Inverted: Num8 -> pitch UP, Num2 -> pitch DOWN (since Num2 acts as extra Num5).
         ctrl.handle_key(VK_NUMPAD8, true, |k, d| { emitted.push((k, d)); true });
@@ -603,7 +804,7 @@ mod tests {
         ctrl.handle_key(VK_NUMPAD2, false, |_, _| true);
 
         // With allow_numpad_in_menus = true, Numpad passes through while paused.
-        let paused = Context { paused: true, ..flying_ctx() };
+        let paused = Context { paused: true, ..flying_plane_ctx() };
         ctrl.update_context(paused, |_, _| true);
         assert!(!ctrl.handle_key(VK_NUMPAD8, true, |_, _| true));
     }
@@ -611,7 +812,7 @@ mod tests {
     #[test]
     fn retries_release_if_host_queue_was_full() {
         let mut ctrl = Controller::new(Settings::default());
-        ctrl.update_context(flying_ctx(), |_, _| true);
+        ctrl.update_context(flying_plane_ctx(), |_, _| true);
         ctrl.handle_key(VK_NUMPAD8, true, |_, _| true);
         assert!(ctrl.injected().pitch_down);
 
@@ -621,7 +822,7 @@ mod tests {
 
         // Next tick retries and succeeds.
         let mut retried = Vec::new();
-        ctrl.update_context(flying_ctx(), |k, d| {
+        ctrl.update_context(flying_plane_ctx(), |k, d| {
             retried.push((k, d));
             true
         });
@@ -632,7 +833,7 @@ mod tests {
     #[test]
     fn disabling_mod_or_shutdown_releases_everything_and_passes_keys_through() {
         let mut ctrl = Controller::new(Settings::default());
-        ctrl.update_context(flying_ctx(), |_, _| true);
+        ctrl.update_context(flying_plane_ctx(), |_, _| true);
         ctrl.handle_key(VK_NUMPAD6, true, |_, _| true);
         ctrl.handle_key(VK_D, true, |_, _| true);
 
@@ -667,7 +868,7 @@ mod tests {
             wasd_yaw: false,
             ..Settings::default()
         });
-        ctrl.update_context(flying_ctx(), |_, _| true);
+        ctrl.update_context(flying_plane_ctx(), |_, _| true);
 
         let mut emitted = Vec::new();
         // A/D stay untouched when wasd_yaw is off.

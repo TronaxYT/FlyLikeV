@@ -12,8 +12,8 @@ A native Linux **PengVIn** mod (ABI v1.2+) for **GTA VI** that disables PengVIn'
 |---|---|---|
 | **W** | Throttle Up / Ascend | Default GTA V |
 | **S** | Throttle Down / Descend | Default GTA V |
-| **A** | Yaw Left (Rudder / Tail Rotor) | Default GTA V |
-| **D** | Yaw Right (Rudder / Tail Rotor) | Default GTA V |
+| **A** | Yaw Left (Rudder / Tail Rotor in air & helis; ground/water steering on plane runways) | Default GTA V |
+| **D** | Yaw Right (Rudder / Tail Rotor in air & helis; ground/water steering on plane runways) | Default GTA V |
 | **Numpad 8** | Pitch Forward / Nose Down | Default GTA V |
 | **Numpad 5** | Pitch Back / Nose Up | Default GTA V |
 | **Numpad 4** | Roll Left (Bank Left) | Default GTA V |
@@ -29,6 +29,7 @@ A native Linux **PengVIn** mod (ABI v1.2+) for **GTA VI** that disables PengVIn'
 - **Allow Numpad in menus** *(default: Off)* — Lets Numpad 8/5/4/6/2 act as right stick while a pause menu is open.
 - **Numpad pitch & roll** *(default: On)* — Maps Numpad 8/5 (pitch) and Numpad 4/6 (roll) in aircraft.
 - **A/D rudder yaw in aircraft** *(default: On)* — Remaps `A`/`D` from roll to rudder/tail-rotor yaw while flying.
+- **Steer planes on ground with A/D** *(default: On)* — Keeps `A`/`D` as nosewheel/water steering while a plane is on the runway or water, and automatically switches `A`/`D` to rudder yaw once airborne (helicopters always use `A`/`D` for tail-rotor yaw).
 - **Invert pitch (Num8 up / Num5 down)** *(default: Off)* — Flips pitch direction if you prefer Numpad 8 = nose up.
 - **Numpad 2 also pitches up** *(default: Off)* — Optionally binds Numpad 2 to pitch back / nose up alongside Numpad 5.
 - **Toast on aircraft entry** *(default: Off)* — Shows a brief control reminder toast when entering an aircraft.

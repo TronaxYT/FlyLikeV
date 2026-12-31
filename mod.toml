@@ -1,5 +1,5 @@
 name = "FlyLikeV"
-version = "1.0.0"
+version = "1.1.0"
 author = "FlyLikeV"
 description = "Disables PengVIn's Numpad camera control and replaces it with classic GTA V aircraft controls (Numpad 8/5/4/6 pitch & roll, W/S throttle, A/D yaw)."
 library = "libfly_like_v.so"
